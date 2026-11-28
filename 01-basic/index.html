@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 basic — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<!-- Three.js を CDN から ES Module で読み込む(ビルド不要) -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); }
+
+  /* 1920x1080 の固定サイズで作り、画面に合わせて縮小する */
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 120px 160px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; visibility: hidden;
+    transition: opacity .6s ease, visibility .6s;
+  }
+  .slide.active { opacity: 1; visibility: visible; }
+  .slide h1 { font-size: 120px; font-weight: 900; line-height: 1.15; }
+  .slide h2 { font-size: 80px; font-weight: 700; margin-bottom: 48px; }
+  .slide p, .slide li { font-size: 44px; line-height: 1.7; color: var(--muted); }
+  .slide ul { padding-left: 1.2em; }
+  .accent { color: var(--accent); }
+
+  /* 3D 用のスライド:canvas を背面に敷き、文字を前面に置く */
+  .slide.three canvas { position: absolute; inset: 0; z-index: 0; }
+  .slide.three .overlay { position: relative; z-index: 1; pointer-events: none; }
+
+  #progress {
+    position: absolute; left: 0; bottom: 0; height: 8px;
+    background: var(--accent); transition: width .4s ease;
+  }
+  #page {
+    position: absolute; right: 60px; bottom: 40px;
+    font-size: 28px; color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+  <section class="slide">
+    <h1>HTMLスライド<br><span class="accent">練習 01</span></h1>
+    <p>← → キー / スワイプ / クリックでページ送り</p>
+  </section>
+
+  <section class="slide">
+    <h2>このデッキの仕組み</h2>
+    <ul>
+      <li>1920×1080 で作り、画面サイズに合わせて縮小</li>
+      <li>URL の #番号 でページを直接開ける</li>
+      <li>ライブラリなし、ファイル1枚で完結</li>
+    </ul>
+  </section>
+
+  <section class="slide three" data-three="cubes">
+    <div class="overlay">
+      <h2>Three.js を<br>1枚だけ入れる</h2>
+      <p>ドラッグで回転</p>
+    </div>
+  </section>
+
+  <section class="slide">
+    <h2>次にやること</h2>
+    <ul>
+      <li>ページ切り替えに合わせてカメラを動かす</li>
+      <li>Blender で作ったモデル(.glb)を表示する</li>
+      <li>触れるグラフ・図解を入れる</li>
+    </ul>
+  </section>
+
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = 0;
+
+/* ---- 画面に合わせて縮小 ---- */
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---- ページ送り ---- */
+function show(i) {
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, n) => s.classList.toggle('active', n === current));
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+addEventListener('keydown', (e) => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+let touchX = null;
+addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => {
+  if (slides[current].classList.contains('three')) return; // 3D スライドではドラッグ操作を優先
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+
+/* ---- Three.js:立方体の群れ ---- */
+function initCubes(slide) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(1920, 1080, false);
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  slide.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1920 / 1080, 0.1, 100);
+  camera.position.set(0, 0, 14);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const light = new THREE.DirectionalLight(0xffffff, 2);
+  light.position.set(5, 8, 6);
+  scene.add(light);
+
+  const group = new THREE.Group();
+  group.position.x = 3.5;
+  const geo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+  for (let i = 0; i < 60; i++) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setHSL(0.58 + Math.random() * 0.1, 0.7, 0.55),
+      roughness: 0.4,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    group.add(m);
+  }
+  scene.add(group);
+
+  // ドラッグで回転(OrbitControls を使わない最小実装)
+  let dragging = false, px = 0, py = 0, vx = 0.004, vy = 0;
+  const el = renderer.domElement;
+  el.addEventListener('pointerdown', (e) => { dragging = true; px = e.clientX; py = e.clientY; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    vx = (e.clientX - px) * 0.0015; vy = (e.clientY - py) * 0.0015;
+    px = e.clientX; py = e.clientY;
+  });
+  el.addEventListener('pointerup', () => { dragging = false; });
+
+  renderer.setAnimationLoop(() => {
+    if (!slide.classList.contains('active')) return; // 見えていないときは描画しない
+    group.rotation.y += vx;
+    group.rotation.x += vy;
+    if (!dragging) { vx += (0.004 - vx) * 0.02; vy *= 0.95; }
+    renderer.render(scene, camera);
+  });
+}
+
+slides.filter((s) => s.dataset.three === 'cubes').forEach(initCubes);
+</script>
+</body>
+</html>
