@@ -13,8 +13,9 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
   - `data-interactive` を付けたスライドだけ `OrbitControls` でドラッグ回転・拡大縮小できる
   - 風車の回転は Blender のキーフレームを `AnimationMixer` で再生
 - `blender/` — モデルの元データ
-  - `build_island.py` … モデルを作って `03-blender/island.glb` に書き出すスクリプト
-  - `island.blend` … Blender で開いて手直しできるファイル。手で直したら「ファイル → エクスポート → glTF 2.0」で GLB 形式を選び、`03-blender/island.glb` に上書きする
+  - `build_island.py` … 島の土台(芝・岩・木・小屋・風車)を作って `03-blender/island.glb` に書き出すスクリプト
+  - `decorate_island.py` … 土台に細部と動きを足すスクリプト(ドアと窓、池、丸い木、上下する雲と岩)
+  - `island.blend` … Blender で開いて手直しできるファイル。**今はこれが正本**。スクリプトを実行し直すと手で直した分は消える。手で直したら「ファイル → エクスポート → glTF 2.0」で GLB 形式を選び、`03-blender/island.glb` に上書きする
 
 モデルを作り直すとき(リポジトリのルートで):
 
