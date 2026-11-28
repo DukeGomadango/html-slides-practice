@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 camera — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/+esm"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --fg: #e6edf3;
+    --muted: #9aa6b2;
+    --accent: #ffb454;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* 3D は全スライド共通の背景として1枚だけ置く */
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* 文字が読めるよう、左側だけ暗くする */
+  #shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(11,15,23,.92) 0%, rgba(11,15,23,.6) 38%, rgba(11,15,23,0) 60%);
+  }
+
+  .slide {
+    position: absolute; inset: 0;
+    padding: 120px 160px;
+    display: flex; flex-direction: column; justify-content: center;
+    max-width: 1060px;
+    pointer-events: none;
+  }
+  .slide > * { opacity: 0; transform: translateY(30px); }
+  .slide h1 { font-size: 112px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; }
+  .slide h2 { font-size: 80px; font-weight: 700; line-height: 1.25; margin-bottom: 40px; }
+  .slide p { font-size: 40px; line-height: 1.7; color: var(--muted); }
+  .accent { color: var(--accent); }
+  .label { font-size: 28px; letter-spacing: .2em; color: var(--accent); margin-bottom: 24px; }
+
+  #progress {
+    position: absolute; left: 0; bottom: 0; height: 8px;
+    background: var(--accent); transition: width .4s ease;
+  }
+  #page {
+    position: absolute; right: 60px; bottom: 40px;
+    font-size: 28px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+  <canvas id="stage"></canvas>
+  <div id="shade"></div>
+
+  <!--
+    data-cam  : カメラの位置 (x,y,z)
+    data-look : カメラが見る点 (x,y,z)
+    data-enter: このスライドに来たときに実行する演出の名前
+  -->
+  <section class="slide" data-cam="-1.5,7,24" data-look="-1.5,1,0">
+    <div class="label">PRACTICE 02</div>
+    <h1>カメラが<br><span class="accent">話を案内する</span></h1>
+    <p>ページを送ると、同じ3D空間の中をカメラが移動します。</p>
+  </section>
+
+  <section class="slide" data-cam="-1,2,7" data-look="-2.2,1.6,0" data-enter="spinKnot">
+    <div class="label">FOCUS</div>
+    <h2>寄る</h2>
+    <p>見せたいものにカメラを近づけると、説明しなくても「ここを見て」が伝わります。</p>
+  </section>
+
+  <section class="slide" data-cam="4,4.5,11" data-look="7.5,2.2,0" data-enter="growBars">
+    <div class="label">DATA</div>
+    <h2>移動して、<br>数字を見せる</h2>
+    <p>到着したタイミングで棒グラフを伸ばします。動きと話の順番をそろえるのがコツです。</p>
+  </section>
+
+  <section class="slide" data-cam="-1.5,26,2" data-look="-1.5,0,0">
+    <div class="label">OVERVIEW</div>
+    <h2>真上から<br>全体を見る</h2>
+    <p>視点を変えるだけで「部分」から「全体」へ話を切り替えられます。</p>
+  </section>
+
+  <section class="slide" data-cam="-4,12,30" data-look="-4,1,0" data-enter="orbit">
+    <div class="label">END</div>
+    <h2>引いて終わる</h2>
+    <p>最後は最初より遠くから。空間全体を見せて締めくくります。</p>
+  </section>
+
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { gsap } from 'gsap';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = -1;
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= Three.js のシーン ================= */
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('stage'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(1920, 1080, false);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f17);
+scene.fog = new THREE.Fog(0x0b0f17, 25, 60);
+
+const camera = new THREE.PerspectiveCamera(40, 1920 / 1080, 0.1, 200);
+const lookTarget = new THREE.Vector3();   // カメラが見る点(これも GSAP で動かす)
+
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x20140a, 0.8));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(6, 12, 8);
+scene.add(sun);
+
+// 床のグリッド
+const grid = new THREE.GridHelper(60, 60, 0x2a3548, 0x18202d);
+scene.add(grid);
+
+// 全体をまとめるグループ(最後のスライドで回す)
+const world = new THREE.Group();
+scene.add(world);
+
+// 主役:トーラスノット
+const knot = new THREE.Mesh(
+  new THREE.TorusKnotGeometry(1, 0.32, 200, 32),
+  new THREE.MeshStandardMaterial({ color: 0xffb454, metalness: 0.4, roughness: 0.25 })
+);
+knot.position.set(0, 1.6, 0);
+world.add(knot);
+
+// 3D の棒グラフ
+const values = [3.2, 4.6, 2.4, 5.8, 4.1];
+const bars = values.map((v, i) => {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1, 0.8),
+    new THREE.MeshStandardMaterial({ color: i === 3 ? 0xffb454 : 0x4f6d9a, roughness: 0.5 })
+  );
+  mesh.geometry.translate(0, 0.5, 0);    // 原点を底面にして、下から伸びるようにする
+  mesh.position.set(6 + i * 1.3, 0, 0);
+  mesh.scale.y = v;                      // 普段は伸びた状態。DATA スライドで 0 から伸ばし直す
+  mesh.userData.value = v;
+  world.add(mesh);
+  return mesh;
+});
+
+// 周りに浮かぶ粒
+const dots = new THREE.BufferGeometry();
+const pos = new Float32Array(600 * 3);
+for (let i = 0; i < pos.length; i += 3) {
+  pos[i] = (Math.random() - 0.5) * 50;
+  pos[i + 1] = Math.random() * 14;
+  pos[i + 2] = (Math.random() - 0.5) * 50;
+}
+dots.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+world.add(new THREE.Points(dots, new THREE.PointsMaterial({ color: 0x8fb3ff, size: 0.06 })));
+
+/* ================= スライドごとの演出 ================= */
+let knotSpeed = 0.004;
+let orbitSpeed = 0;
+const effects = {
+  spinKnot() {
+    gsap.fromTo(knot.rotation, { z: knot.rotation.z }, { z: knot.rotation.z + Math.PI * 2, duration: 1.8, ease: 'power2.inOut' });
+  },
+  growBars() {
+    bars.forEach((b, i) => {
+      gsap.fromTo(b.scale, { y: 0.001 }, { y: b.userData.value, duration: 1, delay: 0.5 + i * 0.12, ease: 'back.out(1.6)' });
+    });
+  },
+  orbit() { orbitSpeed = 0.0015; },
+};
+
+/* ================= ページ送り ================= */
+const vec = (s) => new THREE.Vector3(...s.split(',').map(Number));
+const DURATION = reduceMotion ? 0 : 1.6;
+
+function show(i, instant = false) {
+  const next = Math.max(0, Math.min(slides.length - 1, i));
+  if (next === current) return;
+  const prev = slides[current];
+  current = next;
+  const slide = slides[current];
+  const d = instant ? 0 : DURATION;
+
+  // 前のスライドの文字を消す
+  if (prev) gsap.to(prev.children, { opacity: 0, y: -20, duration: d * 0.25, stagger: 0.03, overwrite: true });
+
+  // カメラの位置と見る点を同時に動かす
+  const cam = vec(slide.dataset.cam);
+  const look = vec(slide.dataset.look);
+  gsap.to(camera.position, { x: cam.x, y: cam.y, z: cam.z, duration: d, ease: 'power3.inOut', overwrite: true });
+  gsap.to(lookTarget, { x: look.x, y: look.y, z: look.z, duration: d, ease: 'power3.inOut', overwrite: true });
+
+  // カメラが着く少し前に文字を出す
+  gsap.fromTo(slide.children,
+    { opacity: 0, y: 30 },
+    { opacity: 1, y: 0, duration: d * 0.4, delay: d * 0.55, stagger: 0.08, ease: 'power2.out', overwrite: true });
+
+  // 前のスライドで回していた空間を正面に戻す
+  orbitSpeed = 0;
+  gsap.to(world.rotation, { y: 0, duration: d, ease: 'power2.inOut' });
+  if (slide.dataset.enter) gsap.delayedCall(d * 0.5, effects[slide.dataset.enter]);
+
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+
+addEventListener('keydown', (e) => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+let touchX = null;
+addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => show(current + (e.clientX > innerWidth / 2 ? 1 : -1)));
+
+// 最初のスライドはアニメーションなしで配置
+const start = (parseInt(location.hash.slice(1), 10) || 1) - 1;
+show(start, true);
+// アドレスバーで #番号 を書き換えたときもそのページへ移動する
+addEventListener('hashchange', () => show((parseInt(location.hash.slice(1), 10) || 1) - 1));
+
+/* ================= マウスで少しだけ視点を揺らす ================= */
+const sway = { x: 0, y: 0 };
+addEventListener('pointermove', (e) => {
+  if (reduceMotion) return;
+  sway.x = (e.clientX / innerWidth - 0.5) * 0.6;
+  sway.y = (e.clientY / innerHeight - 0.5) * 0.4;
+});
+const smooth = { x: 0, y: 0 };
+
+/* ================= 描画ループ ================= */
+renderer.setAnimationLoop(() => {
+  knot.rotation.x += knotSpeed;
+  knot.rotation.y += knotSpeed * 1.5;
+  world.rotation.y += orbitSpeed;
+
+  smooth.x += (sway.x - smooth.x) * 0.05;
+  smooth.y += (sway.y - smooth.y) * 0.05;
+  const base = camera.position.clone();
+  camera.position.x += smooth.x;
+  camera.position.y -= smooth.y;
+  camera.lookAt(lookTarget);
+  renderer.render(scene, camera);
+  camera.position.copy(base);   // 揺れはその場だけ。GSAP が動かす本来の位置は変えない
+});
+</script>
+</body>
+</html>
