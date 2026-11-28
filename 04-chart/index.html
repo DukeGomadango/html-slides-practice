@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 chart — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm" } }
+</script>
+<style>
+  :root {
+    /* グラフの配色は dataviz の検証済みパレット(暗い背景用)から */
+    --surface: #1a1a19;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --muted: #8f8e86;
+    --grid: #33332f;
+    --series-1: #3987e5;   /* 青 */
+    --series-2: #d95926;   /* オレンジ */
+    --series-3: #199e70;   /* 緑 */
+    --accent: #ffb454;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--text); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 100px 140px;
+    display: flex; flex-direction: column;
+    opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility .5s;
+  }
+  .slide.active { opacity: 1; visibility: visible; }
+  .slide.center { justify-content: center; }
+  .slide h1 { font-size: 112px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; }
+  .slide h2 { font-size: 64px; font-weight: 700; line-height: 1.25; margin-bottom: 12px; }
+  .slide .lead { font-size: 32px; line-height: 1.6; color: var(--text-2); margin-bottom: 32px; }
+  .slide p { font-size: 40px; line-height: 1.7; color: var(--text-2); }
+  .accent { color: var(--accent); }
+  .label { font-size: 26px; letter-spacing: .2em; color: var(--accent); margin-bottom: 16px; }
+  .note { font-size: 22px; color: var(--muted); }
+
+  /* 操作パーツ */
+  .controls { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+  .btn {
+    font: inherit; font-size: 26px; color: var(--text);
+    background: transparent; border: 2px solid #4a4a45; border-radius: 999px;
+    padding: 8px 28px; cursor: pointer;
+  }
+  .btn[aria-pressed="true"] { background: #2b2b28; border-color: var(--text-2); }
+  .btn:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  .row { display: flex; gap: 60px; flex: 1; min-height: 0; }
+  .chart { flex: 1; min-width: 0; position: relative; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+  /* SVG の共通スタイル */
+  .axis text { fill: var(--muted); font-size: 22px; font-family: inherit; }
+  .axis path, .axis line { stroke: var(--grid); }
+  .gridline line { stroke: var(--grid); stroke-dasharray: 2 6; }
+  .gridline path { display: none; }
+
+  /* ツールチップ */
+  #tip {
+    position: absolute; pointer-events: none; z-index: 10;
+    background: #2b2b28; border: 1px solid #4a4a45; border-radius: 12px;
+    padding: 14px 20px; font-size: 24px; line-height: 1.5; color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    opacity: 0; transition: opacity .12s; white-space: nowrap;
+  }
+  #tip b { font-size: 30px; }
+  #tip .k { color: var(--muted); }
+
+  /* 表で見る */
+  table.data { border-collapse: collapse; font-size: 24px; }
+  table.data th, table.data td { padding: 6px 18px; text-align: right; border-bottom: 1px solid var(--grid); }
+  table.data th { color: var(--muted); font-weight: 400; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  .table-wrap { display: none; overflow: auto; }
+  .show-table .table-wrap { display: block; }
+  .show-table .chart { display: none; }
+
+  /* スライダーと数値タイル */
+  .slider { display: flex; align-items: center; gap: 28px; font-size: 30px; margin-bottom: 8px; }
+  .slider input { width: 640px; accent-color: var(--accent); height: 40px; }
+  .slider output { font-size: 44px; font-weight: 700; min-width: 200px; }
+  .side { width: 420px; display: flex; flex-direction: column; gap: 28px; justify-content: center; }
+  .tile { border-top: 2px solid var(--grid); padding-top: 16px; }
+  .tile .k { font-size: 24px; color: var(--muted); }
+  .tile .v { font-size: 64px; font-weight: 700; line-height: 1.2; }
+  .tile .v small { font-size: 28px; font-weight: 400; color: var(--text-2); margin-left: 6px; }
+
+  /* 図解の凡例 */
+  .legend { display: flex; gap: 32px; font-size: 24px; color: var(--text-2); }
+  .legend span::before {
+    content: ""; display: inline-block; width: 18px; height: 18px; border-radius: 50%;
+    margin-right: 10px; vertical-align: -2px; background: var(--c);
+  }
+
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .4s ease; }
+  #page { position: absolute; right: 60px; bottom: 36px; font-size: 26px; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
+</style>
+</head>
+<body>
+<div id="deck">
+
+  <section class="slide center">
+    <div class="label">PRACTICE 04</div>
+    <h1>触れる<br><span class="accent">グラフと図解</span></h1>
+    <p>見る人が自分で動かして確かめられる。紙のスライドではできない見せ方です。</p>
+    <p class="note" style="margin-top:40px">※ 数字はすべて練習用の架空のデータ(架空のカフェ)です。</p>
+  </section>
+
+  <!-- 1. 並び替えられる棒グラフ -->
+  <section class="slide" id="s-bar">
+    <div class="label">SORT &amp; HOVER</div>
+    <h2>月別の来店数</h2>
+    <div class="lead">棒にカーソルを合わせると数字が出ます。並び替えると、多い月がすぐわかります。</div>
+    <div class="controls interactive">
+      <button class="btn" data-sort="month" aria-pressed="true">月の順</button>
+      <button class="btn" data-sort="value" aria-pressed="false">多い順</button>
+      <button class="btn" data-table aria-pressed="false">表で見る</button>
+    </div>
+    <div class="row">
+      <div class="chart interactive" id="bar"></div>
+      <div class="table-wrap" id="bar-table"></div>
+    </div>
+  </section>
+
+  <!-- 2. スライダーで試せる線グラフ -->
+  <section class="slide" id="s-sim">
+    <div class="label">WHAT IF</div>
+    <h2>値段を変えると、売上はどうなる?</h2>
+    <div class="lead">値段を上げると客数は減ります。スライダーを動かして、売上が最大になる値段を探してください。</div>
+    <div class="slider interactive">
+      <label for="price">コーヒー1杯の値段</label>
+      <input id="price" type="range" min="300" max="1000" step="10" value="450">
+      <output id="price-out" for="price"></output>
+    </div>
+    <div class="row">
+      <div class="chart interactive" id="line"></div>
+      <div class="side">
+        <div class="tile"><div class="k">1日の客数</div><div class="v" id="t-visitors"></div></div>
+        <div class="tile"><div class="k">1日の売上</div><div class="v" id="t-revenue"></div></div>
+        <div class="tile"><div class="k">最大の売上との差</div><div class="v" id="t-gap"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. ドラッグできる図解 -->
+  <section class="slide" id="s-graph">
+    <div class="label">DIAGRAM</div>
+    <h2>カフェの仕事のつながり</h2>
+    <div class="lead">丸をドラッグして動かせます。カーソルを合わせると、つながっている仕事だけが光ります。</div>
+    <div class="legend">
+      <span style="--c: var(--series-1)">準備</span>
+      <span style="--c: var(--series-2)">店頭</span>
+      <span style="--c: var(--series-3)">発信</span>
+    </div>
+    <div class="row">
+      <div class="chart interactive" id="graph"></div>
+    </div>
+  </section>
+
+  <section class="slide center">
+    <div class="label">NEXT</div>
+    <h2>次にやること</h2>
+    <p>3D(02・03)と組み合わせる/自分の題材の数字で作る/スマホの縦画面でも触りやすくする。</p>
+  </section>
+
+  <div id="tip" role="status"></div>
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as d3 from 'd3';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const T = reduceMotion ? 0 : 700;
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = 0;
+let scale = 1;
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= ツールチップ ================= */
+// deck は縮小されているので、画面座標を 1920x1080 の座標に直して置く
+const tip = document.getElementById('tip');
+function showTip(event, html) {
+  const r = deck.getBoundingClientRect();
+  const x = (event.clientX - r.left) / scale;
+  const y = (event.clientY - r.top) / scale;
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const w = tip.offsetWidth;
+  tip.style.left = `${Math.min(x + 24, 1920 - w - 24)}px`;
+  tip.style.top = `${y - tip.offsetHeight - 20}px`;
+}
+const hideTip = () => { tip.style.opacity = 0; };
+
+const yen = (v) => `${Math.round(v).toLocaleString('ja-JP')}円`;
+
+/* ================= 1. 並び替えられる棒グラフ ================= */
+{
+  const data = [
+    ['1月', 820], ['2月', 760], ['3月', 1040], ['4月', 1180], ['5月', 1260], ['6月', 980],
+    ['7月', 1120], ['8月', 1390], ['9月', 1010], ['10月', 1150], ['11月', 1080], ['12月', 1460],
+  ].map(([m, v], i) => ({ m, v, i }));
+
+  const W = 1640, H = 560, M = { t: 20, r: 20, b: 60, l: 100 };
+  const svg = d3.select('#bar').append('svg').attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img').attr('aria-label', '月別の来店数の棒グラフ(架空のデータ)');
+  const x = d3.scaleBand().domain(data.map((d) => d.m)).range([M.l, W - M.r]).padding(0.28);
+  const y = d3.scaleLinear().domain([0, 1600]).range([H - M.b, M.t]);
+
+  svg.append('g').attr('class', 'axis gridline').attr('transform', `translate(${M.l},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickSize(-(W - M.l - M.r)).tickFormat((d) => `${d.toLocaleString()}人`))
+    .call((g) => g.selectAll('text').attr('x', -16));
+  const xAxis = svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).tickSize(0).tickPadding(16));
+  xAxis.select('.domain').remove();
+
+  // 上の角だけ丸めた棒(下は基準線にそろえる)
+  const barPath = (d) => {
+    const bx = x(d.m), bw = x.bandwidth(), by = y(d.v), base = y(0), r = 4;
+    return `M${bx},${base}V${by + r}Q${bx},${by} ${bx + r},${by}H${bx + bw - r}Q${bx + bw},${by} ${bx + bw},${by + r}V${base}Z`;
+  };
+
+  const max = d3.max(data, (d) => d.v);
+  const bars = svg.append('g').selectAll('path').data(data, (d) => d.m).join('path')
+    .attr('d', barPath).attr('fill', css('--series-1'));
+
+  // 一番多い月だけ数字を直接書く
+  const peak = svg.append('text').attr('font-size', 24).attr('fill', css('--text')).attr('text-anchor', 'middle')
+    .text(`${max.toLocaleString()}人`);
+  const placePeak = (t) => {
+    const d = data.find((e) => e.v === max);
+    (t ? peak.transition(t) : peak).attr('x', x(d.m) + x.bandwidth() / 2).attr('y', y(d.v) - 14);
+  };
+  placePeak();
+
+  // 当たり判定は棒より広く(列全体)
+  svg.append('g').selectAll('rect').data(data, (d) => d.m).join('rect')
+    .attr('class', 'hit').attr('x', (d) => x(d.m) - (x.step() - x.bandwidth()) / 2).attr('width', x.step())
+    .attr('y', M.t).attr('height', H - M.t - M.b).attr('fill', 'transparent')
+    .on('pointerenter pointermove', (e, d) => {
+      bars.attr('opacity', (b) => (b === d ? 1 : 0.45));
+      showTip(e, `<span class="k">${d.m}</span><br><b>${d.v.toLocaleString()}人</b>`);
+    })
+    .on('pointerleave', () => { bars.attr('opacity', 1); hideTip(); });
+
+  function sortBy(key) {
+    const sorted = [...data].sort(key === 'value' ? (a, b) => b.v - a.v : (a, b) => a.i - b.i);
+    x.domain(sorted.map((d) => d.m));
+    const t = svg.transition().duration(T).ease(d3.easeCubicInOut);
+    bars.transition(t).attr('d', barPath);
+    svg.selectAll('.hit').transition(t).attr('x', (d) => x(d.m) - (x.step() - x.bandwidth()) / 2);
+    xAxis.transition(t).call(d3.axisBottom(x).tickSize(0).tickPadding(16)).on('end', () => xAxis.select('.domain').remove());
+    placePeak(t);
+  }
+
+  document.querySelectorAll('#s-bar [data-sort]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('#s-bar [data-sort]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+    sortBy(b.dataset.sort);
+  }));
+
+  // 表で見る(色が見分けにくい人や、正確な数字が欲しい人向け)
+  d3.select('#bar-table').append('table').attr('class', 'data').html(
+    `<tr><th>月</th><th>来店数</th></tr>${data.map((d) => `<tr><td>${d.m}</td><td>${d.v.toLocaleString()}人</td></tr>`).join('')}`,
+  );
+  const tableBtn = document.querySelector('#s-bar [data-table]');
+  tableBtn.addEventListener('click', () => {
+    const on = document.getElementById('s-bar').classList.toggle('show-table');
+    tableBtn.setAttribute('aria-pressed', on);
+    tableBtn.textContent = on ? 'グラフで見る' : '表で見る';
+  });
+}
+
+/* ================= 2. スライダーで試せる線グラフ ================= */
+{
+  // 架空のモデル:値段が10円上がるごとに客数が約5.5人減る
+  const visitors = (p) => Math.max(0, 620 - 0.55 * p);
+  const revenue = (p) => p * visitors(p);
+  const prices = d3.range(300, 1001, 10);
+  const series = prices.map((p) => ({ p, r: revenue(p) }));
+  const best = series.reduce((a, b) => (b.r > a.r ? b : a));
+
+  const W = 1180, H = 520, M = { t: 30, r: 30, b: 70, l: 140 };
+  const svg = d3.select('#line').append('svg').attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img').attr('aria-label', '値段と1日の売上の関係を示す線グラフ(架空のモデル)');
+  const x = d3.scaleLinear().domain([300, 1000]).range([M.l, W - M.r]);
+  const y = d3.scaleLinear().domain([0, 200000]).range([H - M.b, M.t]);
+
+  svg.append('g').attr('class', 'axis gridline').attr('transform', `translate(${M.l},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickSize(-(W - M.l - M.r)).tickFormat((d) => `${d / 10000}万円`))
+    .call((g) => g.selectAll('text').attr('x', -16));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).ticks(7).tickFormat((d) => `${d}円`).tickPadding(14))
+    .call((g) => g.select('.domain').attr('stroke', css('--grid')));
+
+  svg.append('path').datum(series)
+    .attr('fill', 'none').attr('stroke', css('--series-1')).attr('stroke-width', 3)
+    .attr('d', d3.line().x((d) => x(d.p)).y((d) => y(d.r)).curve(d3.curveMonotoneX));
+
+  // 最大の点に印
+  svg.append('line').attr('x1', x(best.p)).attr('x2', x(best.p)).attr('y1', y(best.r)).attr('y2', H - M.b)
+    .attr('stroke', css('--muted')).attr('stroke-dasharray', '4 6');
+  svg.append('text').attr('x', x(best.p)).attr('y', y(best.r) - 20).attr('text-anchor', 'middle')
+    .attr('font-size', 22).attr('fill', css('--text-2')).text(`売上が最大 ${best.p}円`);
+
+  // スライダーの値段を示す点
+  const guide = svg.append('line').attr('stroke', css('--accent')).attr('stroke-width', 2).attr('y2', H - M.b);
+  const dot = svg.append('circle').attr('r', 12).attr('fill', css('--accent'))
+    .attr('stroke', css('--surface')).attr('stroke-width', 3);
+
+  // 線のどこにでもカーソルを合わせられるよう、透明な面を敷く
+  const hover = svg.append('circle').attr('r', 8).attr('fill', css('--series-1')).attr('opacity', 0)
+    .attr('stroke', css('--surface')).attr('stroke-width', 2);
+  svg.append('rect').attr('x', M.l).attr('y', M.t).attr('width', W - M.l - M.r).attr('height', H - M.t - M.b)
+    .attr('fill', 'transparent')
+    .on('pointermove', (e) => {
+      const [mx] = d3.pointer(e);
+      const p = Math.round(x.invert(mx) / 10) * 10;
+      hover.attr('cx', x(p)).attr('cy', y(revenue(p))).attr('opacity', 1);
+      showTip(e, `<span class="k">${p}円のとき</span><br><b>${yen(revenue(p))}</b><br><span class="k">客数 ${Math.round(visitors(p))}人</span>`);
+    })
+    .on('pointerleave', () => { hover.attr('opacity', 0); hideTip(); })
+    .on('click', (e) => {   // クリックした値段にスライダーを合わせる
+      const [mx] = d3.pointer(e);
+      input.value = Math.round(x.invert(mx) / 10) * 10;
+      update(true);
+    });
+
+  const input = document.getElementById('price');
+  function update(animate = false) {
+    const p = +input.value;
+    const r = revenue(p);
+    document.getElementById('price-out').textContent = `${p}円`;
+    document.getElementById('t-visitors').innerHTML = `${Math.round(visitors(p))}<small>人</small>`;
+    document.getElementById('t-revenue').innerHTML = `${Math.round(r / 1000).toLocaleString()}<small>千円</small>`;
+    const gap = best.r - r;
+    document.getElementById('t-gap').innerHTML = gap < 500 ? '<span class="accent">ほぼ最大</span>'
+      : `−${Math.round(gap / 1000).toLocaleString()}<small>千円</small>`;
+    const t = animate && !reduceMotion ? svg.transition().duration(300) : null;
+    (t ? dot.transition(t) : dot).attr('cx', x(p)).attr('cy', y(r));
+    (t ? guide.transition(t) : guide).attr('x1', x(p)).attr('x2', x(p)).attr('y1', y(r) + 14);
+  }
+  input.addEventListener('input', () => update());
+  update();
+}
+
+/* ================= 3. ドラッグできる図解 ================= */
+{
+  const groups = { prep: css('--series-1'), shop: css('--series-2'), sns: css('--series-3') };
+  const nodes = [
+    { id: '仕入れ', g: 'prep' }, { id: '仕込み', g: 'prep' }, { id: 'メニュー作り', g: 'prep' },
+    { id: '接客', g: 'shop' }, { id: '会計', g: 'shop' }, { id: '片付け', g: 'shop' },
+    { id: '写真撮影', g: 'sns' }, { id: 'SNS投稿', g: 'sns' }, { id: '口コミ', g: 'sns' },
+  ];
+  const links = [
+    ['仕入れ', '仕込み'], ['メニュー作り', '仕入れ'], ['仕込み', '接客'], ['接客', '会計'],
+    ['会計', '片付け'], ['メニュー作り', '写真撮影'], ['写真撮影', 'SNS投稿'], ['SNS投稿', '口コミ'],
+    ['口コミ', '接客'], ['接客', '口コミ'],
+  ].map(([source, target]) => ({ source, target }));
+
+  const W = 1640, H = 560;
+  const svg = d3.select('#graph').append('svg').attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img').attr('aria-label', 'カフェの仕事のつながりを示す図(ドラッグで動かせる)');
+
+  svg.append('defs').append('marker').attr('id', 'arrow').attr('viewBox', '0 -5 10 10')
+    .attr('refX', 10).attr('markerWidth', 8).attr('markerHeight', 8).attr('orient', 'auto')
+    .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', css('--muted'));
+
+  const link = svg.append('g').selectAll('path').data(links).join('path')
+    .attr('fill', 'none').attr('stroke', css('--muted')).attr('stroke-width', 2).attr('marker-end', 'url(#arrow)');
+
+  const R = 46;
+  const node = svg.append('g').selectAll('g').data(nodes).join('g').style('cursor', 'grab');
+  node.append('circle').attr('r', R).attr('fill', (d) => groups[d.g])
+    .attr('stroke', css('--surface')).attr('stroke-width', 3);
+  node.append('text').text((d) => d.id).attr('text-anchor', 'middle').attr('dy', R + 34)
+    .attr('font-size', 26).attr('fill', css('--text'));
+
+  const sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id((d) => d.id).distance(190))
+    .force('charge', d3.forceManyBody().strength(-1100))
+    .force('x', d3.forceX(W / 2).strength(0.05))
+    .force('y', d3.forceY(H / 2).strength(0.12))
+    .force('collide', d3.forceCollide(R + 40));
+
+  // 矢印が丸の縁で止まるように、線の端を半径ぶん縮める
+  sim.on('tick', () => {
+    nodes.forEach((d) => {
+      d.x = Math.max(R, Math.min(W - R, d.x));
+      d.y = Math.max(R, Math.min(H - R - 40, d.y));
+    });
+    link.attr('d', (d) => {
+      const dx = d.target.x - d.source.x, dy = d.target.y - d.source.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      // 往復する矢印は少し曲げて重ならないようにする
+      const bend = links.some((o) => o.source === d.target && o.target === d.source) ? 40 : 0;
+      const sx = d.source.x + ux * R, sy = d.source.y + uy * R;
+      const tx = d.target.x - ux * (R + 4), ty = d.target.y - uy * (R + 4);
+      const cx = (sx + tx) / 2 - uy * bend, cy = (sy + ty) / 2 + ux * bend;
+      return `M${sx},${sy}Q${cx},${cy} ${tx},${ty}`;
+    });
+    node.attr('transform', (d) => `translate(${d.x},${d.y})`);
+  });
+
+  // ドラッグ
+  node.call(d3.drag()
+    .on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+  // つながっている仕事だけを光らせる
+  node.on('pointerenter', (e, d) => {
+    const near = new Set([d.id]);
+    links.forEach((l) => { if (l.source.id === d.id) near.add(l.target.id); if (l.target.id === d.id) near.add(l.source.id); });
+    node.attr('opacity', (n) => (near.has(n.id) ? 1 : 0.25));
+    link.attr('opacity', (l) => (l.source.id === d.id || l.target.id === d.id ? 1 : 0.12))
+      .attr('stroke', (l) => (l.source.id === d.id || l.target.id === d.id ? css('--text') : css('--muted')));
+  }).on('pointerleave', () => {
+    node.attr('opacity', 1);
+    link.attr('opacity', 1).attr('stroke', css('--muted'));
+  });
+}
+
+/* ================= ページ送り ================= */
+function show(i) {
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, n) => s.classList.toggle('active', n === current));
+  hideTip();
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+
+addEventListener('keydown', (e) => {
+  // スライダーやボタンを操作中は、矢印キーをそちらに使う
+  if (e.target.closest('input, button')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+
+// グラフや図の上の操作は、ページ送りにしない
+const onInteractive = (el) => el && el.closest && el.closest('.interactive');
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  touchX = onInteractive(e.target) ? null : e.touches[0].clientX;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => {
+  if (onInteractive(e.target)) return;
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+addEventListener('hashchange', () => show((parseInt(location.hash.slice(1), 10) || 1) - 1));
+</script>
+</body>
+</html>

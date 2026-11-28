@@ -12,6 +12,11 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
 - `03-blender/` — Blender で作った浮島のモデル(`island.glb`)を `GLTFLoader` で読み込む
   - `data-interactive` を付けたスライドだけ `OrbitControls` でドラッグ回転・拡大縮小できる
   - 風車の回転は Blender のキーフレームを `AnimationMixer` で再生
+- `04-chart/` — D3.js で触れるグラフと図解(数字はすべて架空)
+  - 棒グラフ:ホバーで数字、ボタンで並び替え(アニメーション)、「表で見る」に切り替え
+  - 線グラフ:スライダーで値段を変えると、客数・売上・最大との差が変わる
+  - 図解:力学シミュレーションで配置した図。丸をドラッグでき、ホバーでつながりを強調
+  - グラフや図の上での操作(`.interactive`)は、ページ送りにならないようにしている
 - `blender/` — モデルの元データ
   - `build_island.py` … 島の土台(芝・岩・木・小屋・風車)を作って `03-blender/island.glb` に書き出すスクリプト
   - `decorate_island.py` … 土台に細部と動きを足すスクリプト(ドアと窓、池、丸い木、上下する雲と岩)
