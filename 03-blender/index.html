@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 blender — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/+esm"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0e1a24;
+    --fg: #eef3f6;
+    --muted: #a3b4c2;
+    --accent: #ffb454;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: radial-gradient(ellipse at 70% 40%, #1d3446 0%, var(--bg) 65%);
+    overflow: hidden;
+  }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(14,26,36,.9) 0%, rgba(14,26,36,.55) 38%, rgba(14,26,36,0) 58%);
+    transition: opacity .6s;
+  }
+  #deck.interactive #shade { opacity: 0; }
+
+  .slide {
+    position: absolute; inset: 0;
+    padding: 120px 160px;
+    display: flex; flex-direction: column; justify-content: center;
+    max-width: 1100px;
+    pointer-events: none;
+  }
+  .slide > * { opacity: 0; transform: translateY(30px); }
+  .slide h1 { font-size: 112px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; }
+  .slide h2 { font-size: 80px; font-weight: 700; line-height: 1.25; margin-bottom: 40px; }
+  .slide p { font-size: 40px; line-height: 1.7; color: var(--muted); }
+  .accent { color: var(--accent); }
+  .label { font-size: 28px; letter-spacing: .2em; color: var(--accent); margin-bottom: 24px; }
+
+  /* 手順の図 */
+  .flow { display: flex; align-items: center; gap: 24px; margin-top: 16px; }
+  .flow .step {
+    border: 2px solid rgba(255,255,255,.18); border-radius: 16px;
+    padding: 24px 28px; background: rgba(255,255,255,.04);
+    font-size: 32px; font-weight: 700; line-height: 1.4;
+  }
+  .flow .step small { display: block; font-size: 24px; font-weight: 400; color: var(--muted); }
+  .flow .arrow { font-size: 40px; color: var(--accent); }
+
+  /* 触れるスライド:文字は左下に小さく */
+  .slide.hint { justify-content: flex-end; padding-bottom: 100px; }
+  .slide.hint h2 { font-size: 56px; margin-bottom: 16px; }
+  .slide.hint p { font-size: 32px; }
+
+  #loading {
+    position: absolute; right: 80px; top: 60px;
+    font-size: 28px; color: var(--muted);
+  }
+  #progress {
+    position: absolute; left: 0; bottom: 0; height: 8px;
+    background: var(--accent); transition: width .4s ease;
+  }
+  #page {
+    position: absolute; right: 60px; bottom: 40px;
+    font-size: 28px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+  <canvas id="stage"></canvas>
+  <div id="shade"></div>
+
+  <section class="slide" data-cam="-3.5,1.8,12" data-look="-3.5,-0.4,0">
+    <div class="label">PRACTICE 03</div>
+    <h1>Blender の<br><span class="accent">モデルを置く</span></h1>
+    <p>コードでは作りにくい形は、Blender で作って読み込みます。</p>
+  </section>
+
+  <section class="slide" data-cam="-4.8,3,16" data-look="-4.8,-0.6,0">
+    <div class="label">PIPELINE</div>
+    <h2>3ステップ</h2>
+    <div class="flow">
+      <div class="step">Blender で作る<small>blender/build_island.py</small></div>
+      <div class="arrow">→</div>
+      <div class="step">GLB で書き出す<small>island.glb(44KB)</small></div>
+      <div class="arrow">→</div>
+      <div class="step">Three.js で読む<small>GLTFLoader</small></div>
+    </div>
+  </section>
+
+  <section class="slide hint" data-cam="7,3.5,9" data-look="0,-0.6,0" data-interactive>
+    <div class="label">TRY IT</div>
+    <h2>ドラッグで回す</h2>
+    <p>ホイール/ピンチで拡大縮小。このページだけクリックでは進みません(← → キーかスワイプで移動)。</p>
+  </section>
+
+  <section class="slide" data-cam="-1.5,2.8,3.6" data-look="-1.5,2.4,-0.55">
+    <div class="label">ANIMATION</div>
+    <h2>動きも<br>そのまま持ってこれる</h2>
+    <p>風車の回転は Blender でつけたキーフレームです。GLB に入れて、AnimationMixer で再生しています。</p>
+  </section>
+
+  <section class="slide" data-cam="-4,4,16" data-look="-4,-0.5,0" data-enter="spin">
+    <div class="label">NEXT</div>
+    <h2>次にやること</h2>
+    <p>Blender で手で形を作ってみる/マテリアルや質感を変える/スライドごとに別のモデルを出し入れする。</p>
+  </section>
+
+  <div id="loading">モデルを読み込み中…</div>
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { gsap } from 'gsap';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = -1;
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= Three.js のシーン ================= */
+const canvas = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(1920, 1080, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1920 / 1080, 0.1, 200);
+const lookTarget = new THREE.Vector3();
+
+scene.add(new THREE.HemisphereLight(0xdbeeff, 0x3a2a1a, 1.4));
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.4);
+sun.position.set(5, 8, 6);
+scene.add(sun);
+
+// 触れるスライドで使うカメラ操作
+const controls = new OrbitControls(camera, canvas);
+controls.enabled = false;
+controls.enableDamping = true;
+controls.minDistance = 4;
+controls.maxDistance = 25;
+
+/* ================= モデルの読み込み ================= */
+const holder = new THREE.Group();   // 浮かせたり回したりする入れ物
+scene.add(holder);
+let mixer = null;
+
+new GLTFLoader().load('island.glb', (gltf) => {
+  holder.add(gltf.scene);
+  // Blender でつけたアニメーション(風車の回転)をすべて再生
+  mixer = new THREE.AnimationMixer(gltf.scene);
+  gltf.animations.forEach((clip) => mixer.clipAction(clip).play());
+  document.getElementById('loading').remove();
+}, undefined, (err) => {
+  document.getElementById('loading').textContent = 'モデルを読み込めませんでした';
+  console.error(err);
+});
+
+/* ================= ページ送り ================= */
+const vec = (s) => new THREE.Vector3(...s.split(',').map(Number));
+const DURATION = reduceMotion ? 0 : 1.6;
+let spin = 0;
+
+function show(i, instant = false) {
+  const next = Math.max(0, Math.min(slides.length - 1, i));
+  if (next === current) return;
+  const prev = slides[current];
+  current = next;
+  const slide = slides[current];
+  const d = instant ? 0 : DURATION;
+  const interactive = slide.hasAttribute('data-interactive');
+
+  if (prev) gsap.to(prev.children, { opacity: 0, y: -20, duration: d * 0.25, stagger: 0.03, overwrite: true });
+
+  // 触れるスライドに着いたら操作を有効にする(カメラが着いてから)
+  controls.enabled = false;
+  deck.classList.toggle('interactive', interactive);
+  canvas.style.pointerEvents = interactive ? 'auto' : 'none';
+
+  const cam = vec(slide.dataset.cam);
+  const look = vec(slide.dataset.look);
+  gsap.to(camera.position, { x: cam.x, y: cam.y, z: cam.z, duration: d, ease: 'power3.inOut', overwrite: true });
+  gsap.to(lookTarget, {
+    x: look.x, y: look.y, z: look.z, duration: d, ease: 'power3.inOut', overwrite: true,
+    onComplete: () => {
+      if (!interactive) return;
+      controls.target.copy(lookTarget);
+      controls.enabled = true;
+    },
+  });
+
+  gsap.fromTo(slide.children,
+    { opacity: 0, y: 30 },
+    { opacity: 1, y: 0, duration: d * 0.4, delay: d * 0.55, stagger: 0.08, ease: 'power2.out', overwrite: true });
+
+  spin = slide.dataset.enter === 'spin' ? 0.003 : 0;
+  gsap.to(holder.rotation, { y: 0, duration: d, ease: 'power2.inOut' });
+
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+
+addEventListener('keydown', (e) => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  // 触れるスライドでは、2本指(ピンチ)はモデル操作に使う
+  touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (controls.enabled) return;   // 触れるスライドでは1本指はモデルを回す
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+});
+deck.addEventListener('click', (e) => {
+  if (slides[current].hasAttribute('data-interactive')) return;
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+
+show((parseInt(location.hash.slice(1), 10) || 1) - 1, true);
+addEventListener('hashchange', () => show((parseInt(location.hash.slice(1), 10) || 1) - 1));
+
+/* ================= 描画ループ ================= */
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  const t = clock.elapsedTime;
+  if (mixer) mixer.update(dt);
+
+  // ふわふわ浮かせる
+  holder.position.y = reduceMotion ? 0 : Math.sin(t * 0.8) * 0.12;
+  holder.rotation.y += spin;
+
+  if (controls.enabled) controls.update();
+  else camera.lookAt(lookTarget);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

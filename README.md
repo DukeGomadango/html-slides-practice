@@ -9,6 +9,18 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
 - `02-camera/` — 全スライド共通の3D空間を背景に置き、ページ送りに合わせてカメラを GSAP で移動
   - 各 `<section>` の `data-cam`(カメラ位置)と `data-look`(見る点)を書き換えるだけで演出を変えられる
   - `data-enter` でスライド到着時の演出(棒グラフが伸びるなど)を呼ぶ
+- `03-blender/` — Blender で作った浮島のモデル(`island.glb`)を `GLTFLoader` で読み込む
+  - `data-interactive` を付けたスライドだけ `OrbitControls` でドラッグ回転・拡大縮小できる
+  - 風車の回転は Blender のキーフレームを `AnimationMixer` で再生
+- `blender/` — モデルの元データ
+  - `build_island.py` … モデルを作って `03-blender/island.glb` に書き出すスクリプト
+  - `island.blend` … Blender で開いて手直しできるファイル。手で直したら「ファイル → エクスポート → glTF 2.0」で GLB 形式を選び、`03-blender/island.glb` に上書きする
+
+モデルを作り直すとき(リポジトリのルートで):
+
+```
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup --python blender/build_island.py
+```
 
 練習ごとに `02-xxx/` のようにフォルダを増やし、`index.html` の一覧に追加する。
 
