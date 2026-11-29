@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12 morph A: 段階で切り替え — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm" } }
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <a href="./" aria-current="page">A <span class="l">段階(IntersectionObserver)</span><span class="s">段階</span></a>
+  <a href="scrub.html">B <span class="l">連続(scrub)</span><span class="s">連続</span></a>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic"><div class="chart" id="chart"></div></div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 12 · A</div>
+      <h1>ダイキンの売上は<br><span class="accent">どこで伸びたか</span></h1>
+      <p>2026年3月期の地域別の売上です。いちばん大きいのは<b>米国の1兆7,865億円</b>で、全体の3分の1を超えます。</p>
+      <p class="how">この版: 段落が画面の中央線を越えたら、D3 の <code>transition</code> で次の形へ動かします。下へスクロールしてください。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">COLOR</div>
+      <h2>地域に色を付ける</h2>
+      <p>ここから先、<b>色は地域</b>を表します。形が変わっても、同じ色の四角を目で追ってください。</p>
+      <p class="how">変えたのは <code>fill</code> だけ。要素は同じ rect のままです。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">TWO YEARS</div>
+      <h2>前の期と並べる</h2>
+      <p>薄い棒が2025年3月期です。米国(+9.2%)と欧州(+10.0%)は伸び、<b>中国とアジア・オセアニアは縮みました</b>。</p>
+      <p class="how">前期の rect は、最初から今期の棒の裏に透明で重ねてありました。ここで横に割れて出てきます(enter を「どこから出るか」まで決めておく)。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">STACKED</div>
+      <h2>合計は5兆円を超えた</h2>
+      <p>4兆7,523億円 → <b>5兆150億円(+5.5%)</b>。増えた2,627億円のうち、米国と欧州で9割近く(2,282億円)を占めます。</p>
+      <p class="how">同じ rect が、今度は年度の柱に積まれます。横軸は「地域の帯」から「年度の帯」へ種類が変わるので、補間せずに入れ替えています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">SCATTER</div>
+      <h2>大きくて、なお伸びている</h2>
+      <p>右ほど売上が大きく、上ほど伸びています。米国は<b>最大のうえに +9.2%</b>。点線より下は中国(−4.5%)とアジア・オセアニア(−1.7%)です。</p>
+      <p class="how">rect の幅と高さをそろえ、角を半分丸めて円にしました。前期の rect は今期の点に重なって消えます。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この版(A)の仕組み</h2>
+  <ul>
+    <li>データは「地域 × 年度」の12件で、rect も12個。キーは <code>us_fy26</code> のような <code>地域_年度</code> で、最初から最後まで同じ rect が同じデータを持ちます。</li>
+    <li>段階ごとに「各 rect の x・y・幅・高さ・角の丸み・色・透明度」を返すレイアウトを5つ作り、段落が変わったら目標の形へ <code>transition</code> で動かすだけにしています。</li>
+    <li>途中の段階を飛ばしてスクロールしても、今の位置から目標の形へまっすぐ動きます(途中の形は通りません)。</li>
+    <li>動きを減らす設定では <code>transition</code> を使わず、その段階の形をすぐに置きます。</li>
+  </ul>
+  <h3>表で見る</h3>
+  <div id="table"></div>
+  <p class="source">出典: ダイキン工業「2026年3月期 決算短信〔日本基準〕(連結)」(2026年5月12日)セグメント情報の「顧客との契約から生じる収益」の地域別の内訳(17〜18ページ)。単位は百万円(百万円未満切り捨て)、表示は億円未満を四捨五入。前期比・増減額はその金額から計算しました。地域の合計は、切り捨てのため連結売上高(5,015,036百万円)と数百万円ずれます。原典での地域名は「その他」です。</p>
+</section>
+
+<script type="module">
+import { createMorph } from './chart.js';
+import { renderTable } from './table.js';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const chart = createMorph(document.getElementById('chart'));
+renderTable(document.getElementById('table'));
+
+const steps = [...document.querySelectorAll('.step')];
+
+// 画面の中央線にかかった段落を「今の段階」にする
+const io = new IntersectionObserver((entries) => {
+  entries.forEach((e) => {
+    e.target.classList.toggle('active', e.isIntersecting);
+    if (e.isIntersecting) chart.goTo(steps.indexOf(e.target), reduceMotion ? 0 : 800);
+  });
+}, { rootMargin: '-50% 0px -50% 0px' });
+steps.forEach((s) => io.observe(s));
+
+// ページ全体の進み具合
+const bar = document.getElementById('bar');
+let queued = false;
+addEventListener('scroll', () => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+  });
+}, { passive: true });
+</script>
+</body>
+</html>

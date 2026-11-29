@@ -1,0 +1,108 @@
+/* 13-frames: 07-scroll と同じ sticky 型の見た目に、連番画像の表示(コマ番号・読み込み)を足したもの */
+:root {
+  --bg: #0e1a24;
+  --fg: #eef3f6;
+  --muted: #a3b4c2;
+  --accent: #ffb454;
+  --step-h: 90svh;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); line-height: 1.7; }
+a { color: var(--accent); }
+
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; gap: 4px; padding: 10px 16px;
+  background: rgba(14, 26, 36, .75); backdrop-filter: blur(6px);
+  font-size: 14px;
+}
+.nav a { padding: 4px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.nav .title { margin-left: auto; color: var(--muted); padding: 4px 0; }
+#bar {
+  position: fixed; top: 0; left: 0; z-index: 11; height: 4px; width: 100%;
+  background: var(--accent); transform-origin: left; transform: scaleX(0);
+}
+
+/* ---------- sticky 型 ---------- */
+.scrolly { position: relative; }
+.graphic {
+  position: sticky; top: 0;
+  height: 100svh;
+  background: radial-gradient(ellipse at 66% 45%, #1d3446 0%, var(--bg) 62%);
+}
+.graphic canvas { display: block; width: 100%; height: 100%; }
+.graphic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(14,26,36,.85) 0%, rgba(14,26,36,.3) 40%, rgba(14,26,36,0) 60%);
+}
+
+/* コマ番号と読み込みの表示(右下) */
+.hud {
+  position: absolute; right: 24px; bottom: 20px; z-index: 1;
+  width: 260px; font-size: 13px; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.hud .row { display: flex; justify-content: space-between; gap: 12px; }
+.hud b { color: var(--fg); font-weight: 700; }
+.hud .meter { height: 3px; margin-top: 6px; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
+.hud .meter i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+.hud.done .meter { opacity: .35; }
+
+/* 最初の1枚が来るまでの表示(中央) */
+#loading {
+  position: absolute; left: 66%; top: 50%; transform: translate(-50%, -50%);
+  color: var(--muted); font-size: 15px; text-align: center; pointer-events: none;
+}
+#loading[hidden] { display: none; }
+
+.steps {
+  position: relative; z-index: 2;
+  margin-top: -100svh;
+  padding: calc((100svh - var(--step-h)) / 2) 0;
+}
+.step { height: var(--step-h); display: flex; align-items: center; padding: 0 7vw; }
+.card {
+  max-width: 480px; padding: 28px 32px; border-radius: 16px;
+  background: rgba(14, 26, 36, .55);
+  border: 1px solid rgba(255, 255, 255, .08);
+  opacity: .25; transform: translateY(16px);
+  transition: opacity .5s, transform .5s;
+}
+.step.active .card { opacity: 1; transform: none; }
+.label { font-size: 13px; letter-spacing: .2em; color: var(--accent); margin-bottom: 8px; }
+.card h1 { font-size: clamp(32px, 5vw, 56px); line-height: 1.2; margin-bottom: 16px; }
+.card h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.35; margin-bottom: 12px; }
+.card p { color: var(--muted); font-size: 16px; }
+.card p + p { margin-top: 8px; }
+.card .how {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
+  font-size: 13px;
+}
+.card code, .after code { color: var(--fg); font-size: .95em; }
+.accent { color: var(--accent); }
+
+.after { padding: 80px 7vw 120px; max-width: 900px; }
+.after h2 { font-size: 26px; margin-bottom: 16px; }
+.after h3 { font-size: 18px; margin: 28px 0 8px; }
+.after p, .after li { color: var(--muted); }
+.after ul { padding-left: 1.2em; }
+.after table { border-collapse: collapse; font-size: 14px; color: var(--muted); }
+.after th, .after td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid rgba(255,255,255,.1); vertical-align: top; }
+.after th { color: var(--fg); }
+.after .source { font-size: 13px; margin-top: 32px; }
+
+/* ---------- スマホ: 絵を上、文章を下に ---------- */
+@media (max-width: 768px) {
+  .nav .title { display: none; }
+  .graphic::after { background: linear-gradient(0deg, rgba(14,26,36,.8) 0%, rgba(14,26,36,0) 55%); }
+  .step { align-items: flex-end; padding: 0 16px 8svh; }
+  .card { max-width: none; background: rgba(14, 26, 36, .85); padding: 20px; }
+  .card p { font-size: 15px; }
+  .hud { top: 56px; bottom: auto; right: 16px; width: 200px; font-size: 12px; }
+  #loading { left: 50%; top: 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; transform: none; }
+}

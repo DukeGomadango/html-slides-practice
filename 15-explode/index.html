@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15 explode: 室外機の分解図 — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <span class="title">15 分解図</span>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <canvas id="stage"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="loading">モデルを読み込み中…</div>
+  </div>
+
+  <div class="steps">
+    <section class="step" data-focus=""><div class="card">
+      <div class="label">PRACTICE 15</div>
+      <h1>室外機を<br><span class="accent">ばらしてみる</span></h1>
+      <p>エアコンの室外機は、外から見るとただの箱です。下へスクロールすると、部品が1つずつ外れて中が見えてきます。</p>
+      <p class="how">一般的な室外機の構成を、箱と円柱で簡略化した模式図です。実在の製品の形ではありません。</p>
+    </div></section>
+
+    <section class="step" data-focus="TopPanel FrontPanel SidePanel"><div class="card">
+      <div class="label">CASING</div>
+      <h2>外装を外す</h2>
+      <p>天板・前面パネル・側板を外します。前面の丸い格子が、ファンの風の吹き出し口です。</p>
+      <p class="how">部品ごとに「向きと距離」を手で決めています。天板は上、前面パネルは手前、側板は右へ。</p>
+    </div></section>
+
+    <section class="step" data-focus="Fan"><div class="card">
+      <div class="label">FAN</div>
+      <h2>ファン</h2>
+      <p>背面と左側から外の空気を吸い込み、前へ吹き出します。その途中で、空気が熱交換器を通り抜けます。</p>
+      <p class="how">ファンは前面パネルと同じ向きに、少し短い距離だけ出します。2つが重ならず、前後の並びも崩れません。</p>
+    </div></section>
+
+    <section class="step" data-focus="HeatExchanger"><div class="card">
+      <div class="label">HEAT EXCHANGER</div>
+      <h2>熱交換器</h2>
+      <p>背面と左側を L 字に囲む、薄い金属の板(フィン)と銅管のかたまりです。冷房のときは、部屋から運んできた熱をここで外の空気に捨てます。</p>
+      <p class="how">裏側にあるので、カメラを後ろへ回します。カメラは角度で補間しているので、機械の中を突き抜けません。</p>
+    </div></section>
+
+    <section class="step" data-focus="Compressor"><div class="card">
+      <div class="label">COMPRESSOR</div>
+      <h2>圧縮機</h2>
+      <p>仕切り板の右側(機械室)の下にあります。冷媒のガスを圧縮して高温・高圧にし、配管の中を循環させます。</p>
+      <p class="how">ほかの部品は薄くしています。注目する部品は段落ごとに <code>data-focus</code> で決めています。</p>
+    </div></section>
+
+    <section class="step" data-focus="ControlBox"><div class="card">
+      <div class="label">CONTROL BOX</div>
+      <h2>電装品箱</h2>
+      <p>機械室の上の箱には、制御の基板が入っています。インバーター機では、ここで圧縮機の回転数を細かく変えます。</p>
+      <p class="how">ラベルは HTML です。部品の3D位置を毎フレーム画面の座標に直して、上に重ねています。</p>
+    </div></section>
+
+    <section class="step" data-focus=""><div class="card">
+      <div class="label">ALL PARTS</div>
+      <h2>全体を見渡す</h2>
+      <p>ファン室(左)と機械室(右)を仕切り板が分けています。上へスクロールすると、組み立て直されます。</p>
+      <p class="how">動きを減らす設定では、<code>scrub</code> をやめ、段落が変わったときにその段階の完成形を直接出します。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この練習の仕組み</h2>
+  <ul>
+    <li>モデルは <code>build_unit.py</code> を Blender のコマンドラインで実行して作りました。部品ごとに1つのオブジェクトにまとめ、名前を付け、原点を部品の外形の中心に置いています。</li>
+    <li>Three.js では <code>getObjectByName('Fan')</code> で部品を取り出し、最初の位置を覚えておきます。位置は毎回「最初の位置 + 向き × 距離 × 開き具合(0〜1)」で計算します。</li>
+    <li>GSAP のタイムライン1本に、部品ごとの開き具合とカメラの段階を時間をずらして並べ、ScrollTrigger の <code>scrub</code> でスクロールに結び付けています。</li>
+    <li>スマホ(縦長)では、広げる距離を 0.75 倍に縮め、カメラを引いています。</li>
+  </ul>
+  <p class="source">3Dモデル: 一般的な室外機の構成(ファン・熱交換器・圧縮機・電装品)をもとに、このリポジトリで作った模式図です。特定の製品の形や寸法は写していません。</p>
+</section>
+
+<script type="module">
+import { gsap } from 'gsap/index.js';
+import { ScrollTrigger } from 'gsap/ScrollTrigger.js';
+import { createUnit, STOPS } from './scene.js';
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const firstCard = document.querySelector('.card');
+const unit = createUnit(document.getElementById('stage'), document.getElementById('labels'), {
+  reduceMotion,
+  textRight: () => firstCard.getBoundingClientRect().right + 16, // カードはどれも同じ幅
+});
+unit.ready
+  .then(() => document.getElementById('loading').remove())
+  .catch((err) => { document.getElementById('loading').textContent = 'モデルを読み込めませんでした'; console.error(err); });
+
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1;
+
+// 1本のタイムライン。時刻 i が「段落 i を読んでいるところ」。
+// 段階の前後 0.15 は何も動かさず、読んでいるあいだ画面を止める。
+function buildTimeline(tl) {
+  const s = unit.state;
+  const ease = 'power2.inOut';
+  // カメラ: 段階 i → i+1
+  for (let i = 0; i < last; i++) tl.to(s, { cam: i + 1, duration: 0.7, ease }, i + 0.15);
+  // 段落1: 外装を外側から順に(少しずつ時刻をずらす)
+  tl.to(s, { TopPanel: 1, duration: 0.45, ease }, 0.15)
+    .to(s, { FrontPanel: 1, duration: 0.45, ease }, 0.27)
+    .to(s, { SidePanel: 1, duration: 0.45, ease }, 0.39)
+  // 段落2〜5: 中の部品を1つずつ
+    .to(s, { Fan: 1, duration: 0.7, ease }, 1.15)
+    .to(s, { HeatExchanger: 1, duration: 0.7, ease }, 2.15)
+    .to(s, { Compressor: 1, duration: 0.7, ease }, 3.15)
+    .to(s, { ControlBox: 1, duration: 0.7, ease }, 4.15);
+  tl.set({}, {}, last); // 長さを段階の数にそろえる(最後の段落は動かない)
+  return tl;
+}
+console.assert(STOPS.length === steps.length, 'カメラの段階と段落の数が合っていません');
+
+gsap.matchMedia().add({
+  motion: '(prefers-reduced-motion: no-preference)',
+  reduce: '(prefers-reduced-motion: reduce)',
+}, (ctx) => {
+  const { reduce } = ctx.conditions;
+  let tl;
+  if (reduce) {
+    // 動きを減らす設定: スクロールに結び付けず、段落の切り替えで完成形を直接出す
+    tl = buildTimeline(gsap.timeline({ paused: true }));
+  } else {
+    tl = buildTimeline(gsap.timeline({
+      scrollTrigger: {
+        trigger: steps[0], start: 'center center',
+        endTrigger: steps[last], end: 'center center',
+        scrub: 0.8,
+      },
+    }));
+  }
+
+  steps.forEach((step, i) => {
+    ScrollTrigger.create({
+      trigger: step, start: 'top center', end: 'bottom center',
+      onToggle: (self) => {
+        step.classList.toggle('active', self.isActive);
+        if (!self.isActive) return;
+        const f = step.dataset.focus.trim();
+        unit.setFocus(f ? f.split(/\s+/) : null);
+        if (reduce) tl.seek(i); // その段階の状態をその場で描く
+      },
+    });
+  });
+});
+
+const bar = document.getElementById('bar');
+ScrollTrigger.create({
+  start: 0, end: 'max',
+  onUpdate: (self) => { bar.style.transform = `scaleX(${self.progress})`; },
+});
+</script>
+</body>
+</html>

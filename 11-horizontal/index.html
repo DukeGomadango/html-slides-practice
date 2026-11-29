@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11 horizontal: 縦の途中で横に流れる年表 — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <span class="mode" id="mode">縦に並べた版</span>
+</nav>
+<div id="bar"></div>
+
+<!-- ---------- 縦: 前置き ---------- -->
+<header class="lead">
+  <div class="label">PRACTICE 11 · HORIZONTAL</div>
+  <h1>縦にスクロールしているのに、<br><span class="accent">年表だけ横に流れる</span></h1>
+  <p>このページは普通に下へスクロールします。次の区間に入ると画面が止まり、ダイキン工業の102年が左から右へ流れます。流れ終わると、また縦に戻ります。</p>
+  <p class="how">スマホの幅と「動きを減らす」設定では、横に流さず、同じ年表を縦に並べます。</p>
+  <div class="scroll-hint">↓ スクロール</div>
+</header>
+
+<!-- ---------- 横に流れる区間(pin される) ---------- -->
+<section class="h-section" id="history" data-era="0">
+  <div class="h-head">
+    <div class="h-title">沿革 1924 → 2026 <span class="era" id="era">創業と冷媒</span></div>
+    <div class="sec-bar"><i></i></div>
+  </div>
+  <div class="year-big" id="year-big" aria-hidden="true"></div>
+
+  <div class="track">
+    <div class="rail" aria-hidden="true"><div class="rail-fill"></div></div>
+
+    <div class="intro">
+      <div class="label">DAIKIN 1924–2026</div>
+      <h2>15人の町工場から、<br>10万人のグループへ</h2>
+      <p>2006年と2012年で海外へ出ていきます。横に流れる版では、線が時代とともに太くなります。</p>
+    </div>
+
+    <article class="ev" data-year="1924" data-era="0">
+      <div class="dot"></div><div class="yr">1924</div>
+      <div class="body">
+        <h3>大阪で創業</h3>
+        <p>合資会社大阪金属工業所として創業。航空機用ラジエーターチューブを作る町工場だった。</p>
+        <div class="people"><b>15</b>人 創業時(会長の振り返り)</div>
+        <div class="tags"><span class="tag fact">事実</span><span class="tag second">二次情報</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="1930s" data-era="0">
+      <div class="dot"></div><div class="yr">1930年代</div>
+      <div class="body">
+        <h3>冷媒(フロン)を国産化</h3>
+        <p>フッ素系冷媒の国産化に取り組み、冷凍機も製品化した。製造開始の年は資料で1935・1938・1942年と食い違うため、年代で示す。</p>
+        <div class="tags"><span class="tag fact">事実</span><span class="tag second">二次情報</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="1958" data-era="1">
+      <div class="dot"></div><div class="yr">1958</div>
+      <div class="body">
+        <h3>ルームエアコンに進出</h3>
+        <p>冷媒と冷凍機の技術を、家庭とオフィスの空調へ広げた。1963年に社名をダイキン工業に変えた。</p>
+        <div class="tags"><span class="tag fact">事実</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="1970" data-era="1">
+      <div class="dot"></div><div class="yr">1970</div>
+      <div class="body">
+        <h3>滋賀で量産を始める</h3>
+        <p>滋賀製作所を設立し、ルームエアコンを量産。1982年にはビル用マルチエアコンを発売した。</p>
+        <div class="tags"><span class="tag fact">事実</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="1994" data-era="2">
+      <div class="dot"></div><div class="yr">1994</div>
+      <div class="body">
+        <h3>空調に絞り込む</h3>
+        <p>井上礼之社長のもとで、事業の選択と集中、グローバル化を進めたと伝えられる。</p>
+        <div class="tags"><span class="tag second">二次情報</span></div>
+      </div>
+    </article>
+
+    <article class="ev abroad" data-year="2006" data-era="2">
+      <div class="dot"></div><div class="yr">2006</div>
+      <div class="body">
+        <div class="place">海外へ ─ マレーシア</div>
+        <h3>マレーシアOYLを買収</h3>
+        <p>アジアの空調大手を約2,400億円台で買収。2010年には空調の売上で世界1位になったと伝えられる。</p>
+        <div class="tags"><span class="tag second">二次情報</span></div>
+      </div>
+    </article>
+
+    <article class="ev abroad" data-year="2012" data-era="2">
+      <div class="dot"></div><div class="yr">2012</div>
+      <div class="body">
+        <div class="place">海外へ ─ 米国</div>
+        <h3>米国グッドマンを買収</h3>
+        <p>総額37億ドル(約2,960億円)で買収し、北米の住宅用空調に本格参入した。</p>
+        <div class="tags"><span class="tag fact">事実</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="2024" data-era="3">
+      <div class="dot"></div><div class="yr">2024</div>
+      <div class="body">
+        <h3>創業100周年</h3>
+        <p>15人の町工場は、連結で10万人を超えるグループになった。</p>
+        <div class="people"><b>10万</b>人超 連結</div>
+        <div class="tags"><span class="tag fact">事実</span></div>
+      </div>
+    </article>
+
+    <article class="ev" data-year="2026" data-era="3">
+      <div class="dot"></div><div class="yr">2026</div>
+      <div class="body">
+        <h3>FUSION30 を発表</h3>
+        <p>2030年度までの戦略経営計画。利益率の回復と、機器の売り切りからソリューションへの転換を掲げる。</p>
+        <div class="people"><b>104,095</b>人 2026年3月期 連結</div>
+        <div class="tags"><span class="tag news">報道</span><span class="tag fact">人数は事実</span></div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ---------- 縦: 読み終わったあと ---------- -->
+<section class="after">
+  <h2>この区間の仕組み</h2>
+  <ul>
+    <li>区間は ScrollTrigger の <code>pin</code> で止めています。止めているあいだに下の内容が上がってこないよう、GSAP が <code>pin-spacer</code> で包み、止める長さぶんの高さを足しています。</li>
+    <li>止める長さは <code>end: () =&gt; '+=' + 横に動かす量</code>。縦に 1px スクロールすると横に 1px 動きます。横の動きは <code>ease: 'none'</code> です。</li>
+    <li>画面の幅が変わると横幅も変わるので、<code>x</code> と <code>end</code> を関数で書き、<code>invalidateOnRefresh: true</code> で計算し直しています。</li>
+    <li>カードの出現、線が伸びる動き、背景の大きな年と時代の切り替えは、<code>containerAnimation</code> で「横の動き」を基準に判定しています(<code>start: 'left 85%'</code> のように left / right で書く)。</li>
+    <li>スマホの幅(768px 以下)と「動きを減らす」設定では、<code>gsap.matchMedia</code> の条件に合わないので、pin も横の動きも作りません。CSS の初期状態(縦並び)のまま表示します。条件が変わると pin-spacer ごと片付けられます。</li>
+  </ul>
+  <p class="source">
+    出典: ダイキン工業の公式の概要データ、創業100周年のリリース、有価証券報告書の沿革と従業員数(2026年3月期)、2012年のグッドマン買収のリリース(以上、事実)。
+    マイナビニュース(FUSION30、2026年5月14日、報道)。
+    企業史の記事(the-shashi、newswitch、digima ほか。1924年の15人、1994年の選択と集中、OYLの買収額、2010年の世界1位。二次情報)。
+    冷媒の製造開始年は資料で食い違うため年代で示しています。時代の区切り(創業と冷媒/エアコンを量産する/空調に絞って世界へ/100年の先へ)はこのページでの整理です。
+    素材は本番デッキ(daikin-html-slides)の「100年の道」と同じ調査報告書によります。
+  </p>
+</section>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

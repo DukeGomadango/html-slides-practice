@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>14 map: 地図を飛び回る — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm",
+    "topojson-client": "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm",
+    "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <span class="mode">PRACTICE 14 · 地図</span>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <svg id="map" aria-label="世界地図。スクロールに合わせて、ダイキングループの生産拠点がある地域へ順に寄っていく"></svg>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="loading">地図を読み込み中…</div>
+  </div>
+
+  <div class="steps">
+    <section class="step" data-focus="all"><div class="card">
+      <div class="label">PRACTICE 14 · MAP</div>
+      <h1>地図で<br><span class="accent">生産拠点をめぐる</span></h1>
+      <p>ダイキングループの公式の拠点一覧で、生産の印が付いている会社の所在地を点で置きました。都市でまとめて <b class="n-places">37</b> か所です。</p>
+      <p class="how">下へスクロールすると、地域ごとに寄っていきます。遠い地域へは、一度引いてから寄ります(<code>d3.interpolateZoom</code>)。</p>
+    </div></section>
+
+    <section class="step" data-focus="jp"><div class="card">
+      <div class="label">JAPAN</div>
+      <h2>日本の4つの製作所</h2>
+      <ul class="facts">
+        <li><b>堺</b> 1937年から。業務用エアコン。臨海工場は室外機とコンプレッサー</li>
+        <li><b>淀川</b> 1941年竣工。化学・油機・空調・特機</li>
+        <li><b>滋賀</b> 1970年竣工。ルームエアコンなど。「グローバルマザー工場」</li>
+        <li><b>鹿島</b> 1983年操業。フッ素樹脂など化学</li>
+      </ul>
+      <p class="how">関西に3つ、茨城に1つ。寄る範囲は、その段階の点を全部囲む四角から計算しています。</p>
+    </div></section>
+
+    <section class="step" data-focus="ea"><div class="card">
+      <div class="label">EAST ASIA</div>
+      <h2>韓国・台湾・中国</h2>
+      <p>韓国に2社、台湾に1社、中国は蘇州の AAF China が載っています。</p>
+      <p class="how">中国の空調の工場は、この一覧には載っていません(中国は中文サイトへのリンクだけ)。点がないのは「ない」ではなく「この一覧にない」です。</p>
+    </div></section>
+
+    <section class="step" data-focus="sea"><div class="card">
+      <div class="label">SOUTHEAST ASIA</div>
+      <h2>タイ・マレーシア・インドネシア</h2>
+      <p>マレーシアはシャーアラムに4社が集まり、近くのスンガイブロー・バンティンと合わせて6社。タイはチョンブリとラヨーン(コンプレッサーの会社)です。</p>
+      <p class="how">近い拠点どうしは、ほぼ横に滑るだけ。遠いほど、途中で大きく引きます。</p>
+    </div></section>
+
+    <section class="step" data-focus="in"><div class="card">
+      <div class="label">INDIA</div>
+      <h2>インド・ニムラナ</h2>
+      <p>ラジャスタン州ニムラナの工業団地に、ダイキン・エアコンディショニング・インディアの工場があります。</p>
+      <p class="how">1か所だけの段階は、寄りすぎないよう最低の幅(経度でおよそ6°)を決めています。</p>
+    </div></section>
+
+    <section class="step" data-focus="me"><div class="card">
+      <div class="label">MIDDLE EAST</div>
+      <h2>トルコ・サウジアラビア・UAE</h2>
+      <p>トルコはサカリヤ県ヘンデックに工場。サウジアラビアとドバイの会社にも生産の印が付いています。</p>
+      <p class="how">サウジアラビアの点は、一覧に載った住所(リヤド)に置いています。工場そのものの位置ではありません。</p>
+    </div></section>
+
+    <section class="step" data-focus="eu"><div class="card">
+      <div class="label">EUROPE</div>
+      <h2>欧州に13か所</h2>
+      <p>ベルギーのオーステンデ、チェコのプルゼニ・ブルノ、イタリア北部など。社名に Chemical が付く会社(フランス・オランダ)も含みます。</p>
+      <p class="how">点の数がいちばん多い地域です。ラベルは右・左・上・下の順に試して、重なる場所には置きません。近い同じ国の点(イタリア北部)は1つのラベルにまとめます。</p>
+    </div></section>
+
+    <section class="step" data-focus="na"><div class="card">
+      <div class="label">NORTH AMERICA</div>
+      <h2>米国の4か所</h2>
+      <p>テキサス州ウォーラーの Daikin Texas Technology Park、ミネソタ州の Daikin Applied Americas、アラバマ州ディケーターの Daikin America(Decatur Plant)など。</p>
+      <p class="how">大西洋を越える移動は距離が長いので、いちばん大きく引いてから寄ります。</p>
+    </div></section>
+
+    <section class="step" data-focus="south"><div class="card">
+      <div class="label">SOUTH</div>
+      <h2>ブラジルとオーストラリア</h2>
+      <p>サンパウロとシドニーの会社にも生産の印が付いています。2つは地球の反対側なので、ほぼ世界全体の眺めになります。</p>
+    </div></section>
+
+    <section class="step" data-focus="all"><div class="card">
+      <div class="label">THE END</div>
+      <h2>地域ごとの数</h2>
+      <table class="tally" id="tally"></table>
+      <p class="how">数は「公式一覧で生産の印がある会社の所在地」を都市でまとめたもの。会社の拠点数の公式の数字ではありません。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この練習の仕組み</h2>
+  <ul>
+    <li>地図は SVG。陸地は1本の <code>&lt;path&gt;</code> で、カメラの移動は外側の <code>&lt;g&gt;</code> の <code>transform</code> を変えるだけです(投影はやり直さない)。</li>
+    <li>点とラベルは拡大しない層に置き、毎フレーム「基準の座標 × 拡大率 + ずらし」で画面の位置を計算しています。拡大しても点の大きさは変わりません。</li>
+    <li>カメラは <code>[中心x, 中心y, 見える幅]</code> の3つの数。段階 i と i+1 の間を <code>d3.interpolateZoom</code> で補間し、スクロールの進み具合(07 と同じ、段階の前後は止める)を t に渡しています。</li>
+    <li>図の中心は文章と反対側へずらしています(横長は右、スマホは上)。</li>
+    <li>ラベルは画面の座標で置き場所を決めます。近い点は1つにまとめ(同じ国なら 36px 以内)、右・左・上・下の順に試して、枠からはみ出さず、ほかの点やラベルと重ならない場所に置きます。文字の幅は canvas の <code>measureText</code> で測っています。</li>
+    <li>動きを減らす設定では、地図は動かさず、段落が変わったときにその地域の眺めへすぐ切り替えます。</li>
+  </ul>
+  <p class="source">
+    拠点: ダイキン工業 公式サイト「グループ会社一覧」(<a href="https://www.daikin.com/locations/group/asia">daikin.com/locations/group/</a> の地域別ページ、2026-11-29 閲覧)で「Manufacturing Base」の印がある会社。日本の製作所の年と製品は <a href="https://www.daikin.co.jp/corporate/overview/summary/locations/jp/">daikin.co.jp の国内拠点</a> の各ページ。点の位置は住所の都市のおおよその中心です。<br>
+    地図: Made with Natural Earth(パブリックドメイン)。<a href="https://github.com/topojson/world-atlas">world-atlas</a> 2.0.2 の land-50m(ISC ライセンス)を CDN から読み込んでいます。
+  </p>
+</section>
+
+<script type="module">
+import { gsap } from 'gsap/index.js';
+import { ScrollTrigger } from 'gsap/ScrollTrigger.js';
+import { createMap } from './map.js';
+import { PLACES, REGIONS } from './places.js';
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1;
+const focus = steps.map((s) => (s.dataset.focus === 'all' ? null : s.dataset.focus.split(' ')));
+
+const map = createMap(document.getElementById('map'), document.getElementById('labels'), { focus, reduceMotion });
+map.ready
+  .then(() => document.getElementById('loading').remove())
+  .catch((err) => { document.getElementById('loading').textContent = '地図を読み込めませんでした'; console.error(err); });
+
+// 数はデータから数える(手で書かない)
+document.querySelectorAll('.n-places').forEach((el) => { el.textContent = PLACES.length; });
+document.getElementById('tally').innerHTML = Object.entries(REGIONS).map(([k, name]) => {
+  const ps = PLACES.filter((p) => p.region === k);
+  return `<tr><th>${name}</th><td>${ps.length}</td></tr>`;
+}).join('') + `<tr class="sum"><th>計</th><td>${PLACES.length}</td></tr>`;
+
+gsap.matchMedia().add({
+  motion: '(prefers-reduced-motion: no-preference)',
+  reduce: '(prefers-reduced-motion: reduce)',
+}, (ctx) => {
+  const { reduce } = ctx.conditions;
+
+  if (!reduce) {
+    // 連続: 最初の段落の中心 → 最後の段落の中心 を、段階 0 → last に対応させる
+    const state = { p: 0 };
+    gsap.to(state, {
+      p: last,
+      ease: 'none',
+      onUpdate: () => map.setProgress(state.p),
+      scrollTrigger: {
+        trigger: steps[0], start: 'center center',
+        endTrigger: steps[last], end: 'center center',
+        scrub: 0.8,
+      },
+    });
+  }
+
+  steps.forEach((step, i) => {
+    ScrollTrigger.create({
+      trigger: step, start: 'top center', end: 'bottom center',
+      onToggle: (self) => {
+        step.classList.toggle('active', self.isActive);
+        if (self.isActive && reduce) map.jumpTo(i); // 動きを減らす設定: その場で切り替え
+      },
+    });
+  });
+});
+
+const bar = document.getElementById('bar');
+ScrollTrigger.create({
+  start: 0, end: 'max',
+  onUpdate: (self) => { bar.style.transform = `scaleX(${self.progress})`; },
+});
+</script>
+</body>
+</html>

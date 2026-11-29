@@ -39,6 +39,7 @@ for i, b in enumerate(data['buildings']):
     # glTF の extras になる。Three.js では userData で読める
     ob['z0'] = b['z0']
     ob['h'] = b['h']
+    ob['usage'] = b['usage'] or ''
     ob['tide'] = b['tide'] if b['tide'] is not None else -1.0
     ob['river'] = b['river'] if b['river'] is not None else -1.0
     ob['floors'] = b['floors'] if b['floors'] is not None else -1.0

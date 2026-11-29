@@ -107,6 +107,7 @@
     content: ""; display: inline-block; width: 16px; height: 16px; border-radius: 4px;
     margin-right: 8px; vertical-align: -2px; background: var(--c);
   }
+  .slide .usage-legend { font-size: 24px; margin-top: 20px; }
   .slide .note { font-size: 20px; color: var(--muted); margin-top: 18px; line-height: 1.6; }
   .panel[hidden-mode="plateau"] .only-water { display: none; }
   .panel[hidden-mode="water"] .only-plateau { display: none; }
@@ -184,6 +185,7 @@
     <div class="label">TRY IT</div>
     <h2>ドラッグで回す</h2>
     <p>ホイール/ピンチで拡大縮小。建物にマウスを乗せると、高さ・階数・浸水の想定が出ます。このページはクリックでは進みません(← → キーで移動)。</p>
+    <div class="legend usage-legend" id="usageLegend"></div>
   </section>
 
   <section class="slide flood" data-cam="-620,1000,980" data-look="260,0,-220" data-shift="420" data-interactive data-flood>
@@ -229,12 +231,13 @@
       出典:国土交通省 Project PLATEAU「3D都市モデル(東京都江戸川区)2025年度」建築物モデル LOD1<br>
       (<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">https://www.mlit.go.jp/plateau/</a>)を加工して作成。<br>
       ライセンス:公共データ利用規約(第1.0版)(PDL1.0、CC BY 4.0 互換)。<br>
-      地面は地形データではなく、建物の足もとの標高から補間したものです。
+      地面の写真:国土地理院 地理院タイル「全国最新写真(シームレス)」(<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">https://maps.gsi.go.jp/development/ichiran.html</a>)を範囲に合わせて切り抜いて作成。<br>
+      地面の高さは地形データではなく、建物の足もとの標高から補間したものです。
     </div>
   </section>
 
   <div id="tip"></div>
-  <div id="credit">出典:国土交通省 Project PLATEAU(東京都江戸川区 3D都市モデル 2025年度)を加工して作成</div>
+  <div id="credit">出典:国土交通省 Project PLATEAU(東京都江戸川区 3D都市モデル 2025年度)、国土地理院(地理院タイル 全国最新写真)を加工して作成</div>
   <div id="loading">街を読み込み中…</div>
   <div id="nav"><button type="button" data-go="-1" aria-label="前へ">‹</button><button type="button" data-go="1" aria-label="次へ">›</button></div>
   <div id="progress"></div>
@@ -267,14 +270,22 @@ const canvas = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(1920, 1080, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1920 / 1080, 5, 8000);
 const lookTarget = new THREE.Vector3();
 
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x2a3440, 1.6));
-const sun = new THREE.DirectionalLight(0xfff3e0, 2.2);
-sun.position.set(-600, 900, 400);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x2a3440, 1.05));
+const sun = new THREE.DirectionalLight(0xfff3e0, 3.0);
+sun.position.set(-700, 900, 500);
+// 建物の影を地面に落とす(範囲 1.3km を覆う正射影のカメラ)
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -950, right: 950, top: 950, bottom: -950, near: 10, far: 3000 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.6;
 scene.add(sun);
 
 const controls = new OrbitControls(camera, canvas);
@@ -296,14 +307,22 @@ const BANDS = [
   { max: Infinity, color: '#ff9191', label: '5m以上' },
 ];
 const NO_DATA = '#5d6b78';
-const BUILDING = '#dfe4e8';
+// 建物の用途(PLATEAU の bldg:usage のコード)ごとの色。windows = 窓を描くか
+const USAGE = [
+  { codes: ['411', '413', '415'], color: '#f1e3cc', label: '住宅', windows: true },
+  { codes: ['412', '414'], color: '#dfe6f0', label: '共同住宅', windows: true },
+  { codes: ['401', '402', '403', '404'], color: '#f3cf9f', label: '商業・業務', windows: true },
+  { codes: ['421', '422'], color: '#c8e2cc', label: '公共・学校', windows: true },
+  { codes: ['431', '441', '452'], color: '#b9c0c9', label: '倉庫・工場', windows: false },
+  { codes: [], color: '#d6d9dc', label: 'その他・不明', windows: true },
+];
+const usageOf = (code) => USAGE.find((u) => u.codes.includes(code)) ?? USAGE[USAGE.length - 1];
 const WATER = '#3f8fe0';
 
 const uniforms = {
   uWater: { value: 0 },
   uMode: { value: 0 },            // 0 = 水面の高さで見る、1 = PLATEAU の想定で見る
   uHover: { value: -1 },
-  uBase: { value: new THREE.Color(BUILDING) },
   uNoData: { value: new THREE.Color(NO_DATA) },
   uWaterColor: { value: new THREE.Color(WATER) },
   uHoverColor: { value: new THREE.Color('#ffb454') },
@@ -318,25 +337,43 @@ function buildingMaterial() {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 aInfo;          // x = 建物の番号, y = 足もとの標高, z = 高潮の想定浸水深(なしは -1)
-        varying vec3 vInfo;
-        varying float vY;`)
+        attribute vec3 aColor;         // 用途の色
+        attribute vec3 aMeta;          // x = 1階分の高さ, y = 建物の高さ, z = 窓を描くか
+        varying vec3 vInfo, vColor, vMeta, vWPos, vWN;`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         vInfo = aInfo;
-        vY = (modelMatrix * vec4(transformed, 1.0)).y;`);
+        vColor = aColor;
+        vMeta = aMeta;
+        vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWN = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uWater, uMode, uHover;
-        uniform vec3 uBase, uNoData, uWaterColor, uHoverColor, uBand[4];
-        varying vec3 vInfo;
-        varying float vY;`)
+        uniform vec3 uNoData, uWaterColor, uHoverColor, uBand[4];
+        varying vec3 vInfo, vColor, vMeta, vWPos, vWN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 c = uBase;
+        float vY = vWPos.y;
+        vec3 c = vColor;
         if (uMode > 0.5) {
           float d = vInfo.z;
           c = d < 0.0 ? uNoData : d < 0.5 ? uBand[0] : d < 3.0 ? uBand[1] : d < 5.0 ? uBand[2] : uBand[3];
-        } else if (vY < uWater) {
+        }
+        // 窓:壁の面に、階の高さごとの帯と、約3.2m ごとの区切りを描く
+        float hy = vY - vInfo.y;
+        if (abs(vWN.y) < 0.3) {
+          if (vMeta.z > 0.5 && hy > 0.9 && hy < vMeta.y - 0.7) {
+            float fl = fract(hy / vMeta.x);
+            float along = dot(vWPos.xz, normalize(vec2(-vWN.z, vWN.x)));
+            float col = fract(along / 3.2);
+            float win = step(0.35, fl) * step(fl, 0.8) * step(0.18, col) * step(col, 0.82);
+            c = mix(c, vec3(0.28, 0.34, 0.42), win * (uMode > 0.5 ? 0.35 : 0.6));
+          }
+        } else {
+          c *= 0.93;   // 屋根は少し暗く
+        }
+        if (uMode < 0.5 && vY < uWater) {
           // 水面より下:深いほど濃い青
-          c = mix(uBase, uWaterColor, 0.55 + 0.35 * clamp((uWater - vY) / 3.0, 0.0, 1.0));
+          c = mix(c, uWaterColor, 0.55 + 0.35 * clamp((uWater - vY) / 3.0, 0.0, 1.0));
         }
         if (abs(vInfo.x - uHover) < 0.5) c = mix(c, uHoverColor, 0.75);
         diffuseColor.rgb = c;`);
@@ -369,8 +406,9 @@ new GLTFLoader().load('kasai.glb', (gltf) => {
     }
     const id = info.length;
     const u = o.userData;
+    const use = usageOf(u.usage);
     info.push({
-      name: u.bname, addr: u.addr, z0: u.z0, h: u.h,
+      name: u.bname, addr: u.addr, z0: u.z0, h: u.h, use,
       floors: u.floors >= 0 ? u.floors : null,
       tide: u.tide >= 0 ? u.tide : null, river: u.river >= 0 ? u.river : null,
       center: new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()),
@@ -379,19 +417,46 @@ new GLTFLoader().load('kasai.glb', (gltf) => {
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     const n = g.attributes.position.count;
     const a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = id; a[i * 3 + 1] = u.z0; a[i * 3 + 2] = u.tide; }
+    const col = new Float32Array(n * 3);
+    const meta = new Float32Array(n * 3);
+    const c = new THREE.Color(use.color);
+    // 1階分の高さ:高さ ÷ 階数(わからなければ 3.2m)
+    const floorH = u.floors > 0 ? THREE.MathUtils.clamp(u.h / u.floors, 2.8, 5) : 3.2;
+    for (let i = 0; i < n; i++) {
+      a.set([id, u.z0, u.tide], i * 3);
+      col.set([c.r, c.g, c.b], i * 3);
+      meta.set([floorH, u.h, use.windows ? 1 : 0], i * 3);
+    }
     g.setAttribute('aInfo', new THREE.BufferAttribute(a, 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aMeta', new THREE.BufferAttribute(meta, 3));
     geoms.push(g);
   });
 
   cityMesh = new THREE.Mesh(mergeGeometries(geoms), buildingMaterial());
+  cityMesh.castShadow = true;
+  cityMesh.receiveShadow = true;
   holder.add(cityMesh);
 
   // 地面:建物の足もとの標高から補間した格子。側面を付けて模型のように見せる
   const gbox = new THREE.Box3().setFromObject(groundMesh);
   size = { x: gbox.max.x - gbox.min.x, z: gbox.max.z - gbox.min.z };
-  groundMesh.material = new THREE.MeshStandardMaterial({ color: '#56675d', roughness: 1 });
+  // 航空写真(地理院タイルを範囲どおりに切り抜いたもの、上が北)を貼る
+  const gpos = groundMesh.geometry.attributes.position;
+  const uv = new Float32Array(gpos.count * 2);
+  const wp = new THREE.Vector3();
+  for (let i = 0; i < gpos.count; i++) {
+    wp.fromBufferAttribute(gpos, i).applyMatrix4(groundMesh.matrixWorld);
+    uv[i * 2] = (wp.x - gbox.min.x) / size.x;
+    uv[i * 2 + 1] = (gbox.max.z - wp.z) / size.z;   // three.js では北が -z
+  }
+  groundMesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const photo = new THREE.TextureLoader().load('ground.jpg');
+  photo.colorSpace = THREE.SRGBColorSpace;
+  photo.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  groundMesh.material = new THREE.MeshStandardMaterial({ map: photo, color: '#d0d0d0', roughness: 1 });
   groundMesh.geometry.computeVertexNormals();
+  groundMesh.receiveShadow = true;
   holder.add(groundMesh);
   const base = new THREE.Mesh(
     new THREE.BoxGeometry(size.x, 1, size.z),
@@ -424,6 +489,8 @@ new GLTFLoader().load('kasai.glb', (gltf) => {
   addTag('臨海町(埋め立て地)', town('臨海町').setY(60));
   addTag('南葛西', town('南葛西').setY(60));
 
+  document.getElementById('usageLegend').innerHTML =
+    USAGE.map((u) => `<span style="--c:${u.color}">${u.label}</span>`).join('');
   setupFloodPanel();
   setLevel(Number(levelInput.value));
   applySlideWater(slides[current]);
@@ -566,6 +633,7 @@ canvas.addEventListener('pointermove', (e) => {
   const now = slides[current].hasAttribute('data-flood') && uniforms.uMode.value < 0.5 && level > b.z0
     ? `<br>いまの水面だと <b class="water">${fmt(level - b.z0)}</b> 浸かる` : '';
   tip.innerHTML = `<b>${title}</b><br>
+    <span class="dim">用途</span> ${b.use.label}<br>
     <span class="dim">高さ</span> ${fmt(b.h)}${b.floors ? ` ・ ${b.floors}階` : ''}<br>
     <span class="dim">足もとの標高</span> T.P. ${fmt(b.z0)}<br>
     <span class="dim">高潮の想定浸水深</span> ${fmt(b.tide)}<br>

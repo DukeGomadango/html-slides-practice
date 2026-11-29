@@ -1,0 +1,112 @@
+/* 15-explode: sticky 型のスクロールテリング(土台は 07-scroll と同じ) */
+:root {
+  --bg: #10161d;
+  --fg: #eef3f6;
+  --muted: #a3b0bc;
+  --accent: #5cc8ff;
+  --step-h: 90svh;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); line-height: 1.7; }
+a { color: var(--accent); }
+
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; gap: 12px; align-items: center; padding: 10px 16px;
+  background: rgba(16, 22, 29, .75); backdrop-filter: blur(6px);
+  font-size: 14px;
+}
+.nav a { color: var(--muted); text-decoration: none; }
+.nav .title { margin-left: auto; color: var(--muted); }
+#bar {
+  position: fixed; top: 0; left: 0; z-index: 11; height: 4px; width: 100%;
+  background: var(--accent); transform-origin: left; transform: scaleX(0);
+}
+
+.scrolly { position: relative; }
+.graphic {
+  position: sticky; top: 0; height: 100svh; overflow: hidden;
+  background: radial-gradient(ellipse at 62% 45%, #22313f 0%, var(--bg) 68%);
+}
+.graphic canvas { display: block; width: 100%; height: 100%; }
+.graphic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(16,22,29,.85) 0%, rgba(16,22,29,.3) 38%, rgba(16,22,29,0) 55%);
+}
+#loading { position: absolute; right: 24px; bottom: 20px; color: var(--muted); font-size: 14px; }
+
+/* ---------- 部品のラベル(3D位置を画面座標に直して重ねる) ---------- */
+#labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.part-label {
+  position: absolute; left: 0; top: 0;
+  /* 付け根(点)が部品の上面の中心に来るよう、ラベルは点の上に置く */
+  margin: -40px 0 0 -6px;
+  padding: 3px 10px; border-radius: 999px;
+  background: rgba(16, 22, 29, .82); border: 1px solid rgba(92, 200, 255, .6);
+  font-size: 14px; font-weight: 700; white-space: nowrap;
+  opacity: 0; transition: opacity .3s;
+}
+.part-label::after {           /* 付け根までの短い線と点 */
+  content: ""; position: absolute; left: 5px; top: 100%;
+  width: 2px; height: 14px; background: rgba(92, 200, 255, .8);
+  box-shadow: 0 14px 0 1px var(--accent);
+}
+/* 右端に近いラベルは付け根の左へ(線と点も右端に) */
+.part-label.flip { margin-left: 6px; translate: -100% 0; }
+.part-label.flip::after { left: auto; right: 5px; }
+.part-label.show { opacity: 1; }
+.part-label.show.dim { opacity: .35; }
+
+.steps {
+  position: relative; z-index: 2;
+  margin-top: -100svh;
+  padding: calc((100svh - var(--step-h)) / 2) 0;
+}
+.step { height: var(--step-h); display: flex; align-items: center; padding: 0 7vw; }
+.card {
+  max-width: 460px; padding: 28px 32px; border-radius: 16px;
+  background: rgba(16, 22, 29, .6);
+  border: 1px solid rgba(255, 255, 255, .08);
+  opacity: .25; transform: translateY(16px);
+  transition: opacity .5s, transform .5s;
+}
+.step.active .card { opacity: 1; transform: none; }
+.label { font-size: 13px; letter-spacing: .2em; color: var(--accent); margin-bottom: 8px; }
+.card h1 { font-size: clamp(32px, 5vw, 56px); line-height: 1.2; margin-bottom: 16px; }
+.card h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.35; margin-bottom: 12px; }
+.card p { color: var(--muted); font-size: 16px; }
+.card .how {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
+  font-size: 13px;
+}
+.card code { color: var(--fg); font-size: .95em; }
+.accent { color: var(--accent); }
+
+.after { padding: 80px 7vw 120px; max-width: 900px; }
+.after h2 { font-size: 26px; margin-bottom: 16px; }
+.after p, .after li { color: var(--muted); }
+.after ul { padding-left: 1.2em; margin-bottom: 24px; }
+.after .source { font-size: 13px; margin-top: 32px; }
+
+/* ---------- 中くらいの幅: カードを細くして、絵の空きを広げる ---------- */
+@media (max-width: 1100px) {
+  .step { padding: 0 4vw; }
+  .card { max-width: 360px; padding: 22px 24px; }
+}
+
+/* ---------- スマホ: 文章を図の下に重ね、ラベルは小さく ---------- */
+@media (max-width: 768px) {
+  .graphic::after { background: linear-gradient(0deg, rgba(16,22,29,.85) 0%, rgba(16,22,29,0) 50%); }
+  .step { align-items: flex-end; padding: 0 16px 6svh; }
+  .card { max-width: none; background: rgba(16, 22, 29, .85); padding: 18px 20px; }
+  .card p { font-size: 15px; }
+  .card .how { display: none; }          /* 仕組みの説明は最後の .after で読む */
+  .part-label { font-size: 12px; padding: 2px 8px; margin-top: -34px; }
+  .part-label::after { height: 10px; box-shadow: 0 10px 0 1px var(--accent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; transform: none; }
+  .part-label { transition: none; }
+}

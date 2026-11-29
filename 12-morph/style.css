@@ -1,0 +1,107 @@
+/* 12-morph の2つの版で共通の見た目(07-scroll の sticky 型をもとにしている) */
+:root {
+  --bg: #0e1a24;
+  --fg: #eef3f6;
+  --muted: #a3b4c2;
+  --accent: #ffb454;
+  --line: rgba(255, 255, 255, .1);
+  --step-h: 90svh;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); line-height: 1.7; }
+a { color: var(--accent); }
+
+/* ---------- 上の切り替えと進み具合 ---------- */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; gap: 4px; padding: 10px 16px;
+  background: rgba(14, 26, 36, .8); backdrop-filter: blur(6px);
+  font-size: 14px;
+}
+.nav a { padding: 4px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.nav a[aria-current] { background: var(--accent); color: #1a1206; font-weight: 700; }
+.nav .home { margin-right: auto; }
+.nav .s { display: none; }
+#bar {
+  position: fixed; top: 0; left: 0; z-index: 11; height: 4px; width: 100%;
+  background: var(--accent); transform-origin: left; transform: scaleX(0);
+}
+
+/* ---------- sticky 型: グラフは止まり、文章だけ流れる ---------- */
+.scrolly { position: relative; }
+.graphic { position: sticky; top: 0; height: 100svh; }
+.chart { position: absolute; left: 42vw; right: 3vw; top: 12svh; bottom: 8svh; }
+.chart svg { display: block; overflow: visible; }
+
+.steps {
+  position: relative; z-index: 1;
+  margin-top: -100svh;
+  padding: calc((100svh - var(--step-h)) / 2) 0;
+  pointer-events: none;           /* グラフの点の title を読めるように */
+}
+.step { height: var(--step-h); display: flex; align-items: center; padding: 0 4vw; }
+.card {
+  pointer-events: auto;
+  width: min(34vw, 460px); padding: 26px 30px; border-radius: 16px;
+  background: rgba(14, 26, 36, .7);
+  border: 1px solid var(--line);
+  opacity: .25; transform: translateY(16px);
+  transition: opacity .5s, transform .5s;
+}
+.step.active .card { opacity: 1; transform: none; }
+.label { font-size: 13px; letter-spacing: .2em; color: var(--accent); margin-bottom: 8px; }
+.card h1 { font-size: clamp(28px, 3vw, 44px); word-break: keep-all; line-height: 1.2; margin-bottom: 16px; }
+.card h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.35; margin-bottom: 12px; }
+.card p { color: var(--muted); font-size: 16px; }
+.card p b { color: var(--fg); }
+.card .how {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
+  font-size: 13px;
+}
+.card code, .after code { color: var(--fg); font-size: .95em; }
+.accent { color: var(--accent); }
+
+/* ---------- グラフの中身 ---------- */
+.ax text { fill: var(--muted); font-size: 13px; font-family: inherit; }
+.ax .title { fill: var(--fg); font-size: 15px; font-weight: 700; }
+.ax .unit { font-size: 12px; }
+.ax .grid { stroke: var(--line); }
+.ax .tick line:not(.grid) { stroke: var(--muted); }
+.ax .zero { stroke: var(--muted); stroke-dasharray: 4 4; }
+.labels text { font-size: 14px; fill: var(--fg); font-weight: 700; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.labels .total { font-size: 15px; }
+
+/* ---------- 読み終わったあと ---------- */
+.after { padding: 80px 7vw 120px; max-width: 960px; }
+.after h2 { font-size: 26px; margin-bottom: 16px; }
+.after h3 { font-size: 18px; margin: 32px 0 10px; }
+.after p, .after li { color: var(--muted); }
+.after ul { padding-left: 1.2em; margin-bottom: 16px; }
+.after .source { font-size: 13px; margin-top: 16px; }
+table.data { border-collapse: collapse; font-size: 14px; margin-top: 8px; width: 100%; max-width: 640px; }
+table.data th, table.data td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data thead th { color: var(--muted); font-weight: 400; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+
+/* ---------- スマホ: グラフを上、文章を下に重ねる ---------- */
+@media (max-width: 768px) {
+  .nav .l { display: none; }
+  .nav .s { display: inline; }
+  .chart { left: 8px; right: 12px; top: 56px; bottom: auto; height: 50svh; }
+  .step { align-items: flex-end; padding: 0 12px 4svh; }
+  .card { width: 100%; padding: 16px 18px; background: rgba(14, 26, 36, .92); }
+  .card h1 { font-size: 26px; margin-bottom: 8px; }
+  .card h2 { font-size: 20px; margin-bottom: 6px; }
+  .card p { font-size: 14px; line-height: 1.6; }
+  .card .how { display: none; }   /* 作り方の注記は、読み終わったあとの説明に回す */
+  .ax text { font-size: 11px; }
+  .ax .title { font-size: 13px; }
+  .labels text { font-size: 12px; }
+  .labels .total { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; transform: none; }
+}

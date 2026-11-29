@@ -1,0 +1,122 @@
+/* 14-map: sticky の世界地図 + 段落ごとに地域へ寄る(07-scroll の見た目を元にした) */
+:root {
+  --bg: #0e1a24;
+  --sea: #13283a;
+  --land: #2b4356;
+  --fg: #eef3f6;
+  --muted: #a3b4c2;
+  --accent: #ffb454;
+  --step-h: 90svh;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); line-height: 1.7; }
+a { color: var(--accent); }
+
+/* ---------- 上の帯と進み具合 ---------- */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; gap: 4px; align-items: center; padding: 10px 16px;
+  background: rgba(14, 26, 36, .75); backdrop-filter: blur(6px);
+  font-size: 14px;
+}
+.nav a { padding: 4px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; }
+.nav .home { margin-right: auto; }
+.nav .mode { color: var(--muted); letter-spacing: .15em; font-size: 12px; }
+#bar {
+  position: fixed; top: 0; left: 0; z-index: 11; height: 4px; width: 100%;
+  background: var(--accent); transform-origin: left; transform: scaleX(0);
+}
+
+/* ---------- sticky の地図 ---------- */
+.scrolly { position: relative; }
+.graphic {
+  position: sticky; top: 0; height: 100svh; overflow: hidden;
+  background: var(--bg);
+}
+#map { display: block; width: 100%; height: 100%; }
+#map .sphere { fill: var(--sea); }
+#map .graticule { fill: none; stroke: rgba(255, 255, 255, .06); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#map .land { fill: var(--land); stroke: #3d5a70; stroke-width: .6; vector-effect: non-scaling-stroke; }
+#map .dots circle {
+  fill: #6d8496; stroke: var(--bg); stroke-width: 1.5;
+  transition: fill .3s, r .3s;
+}
+#map .dots circle.on { fill: var(--accent); r: 6.5px; }
+
+.graphic::after {              /* 文章側を少し暗くして読みやすく */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(14,26,36,.85) 0%, rgba(14,26,36,.35) 36%, rgba(14,26,36,0) 50%);
+}
+
+/* ラベル: 拡大しない層。位置は JS が translate で置く */
+#labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#labels .place {
+  position: absolute; left: 0; top: 0; line-height: 1;  /* 高さ = 文字の大きさ(JS の当たり判定と合わせる) */
+  padding-top: 1px;
+  font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--fg);
+  text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg);
+  opacity: 0; transition: opacity .35s;
+}
+#labels .place.on { opacity: 1; }
+#labels.moving .place { opacity: 0; transition-duration: .15s; }
+
+#loading { position: absolute; right: 24px; bottom: 20px; color: var(--muted); font-size: 14px; z-index: 2; }
+
+/* ---------- 文章 ---------- */
+.steps {
+  position: relative; z-index: 3;
+  margin-top: -100svh;
+  padding: calc((100svh - var(--step-h)) / 2) 0;
+}
+.step { height: var(--step-h); display: flex; align-items: center; padding: 0 5vw; }
+.card {
+  max-width: 460px; padding: 28px 32px; border-radius: 16px;
+  background: rgba(14, 26, 36, .7);
+  border: 1px solid rgba(255, 255, 255, .08);
+  opacity: .25; transform: translateY(16px);
+  transition: opacity .5s, transform .5s;
+}
+.step.active .card { opacity: 1; transform: none; }
+.label { font-size: 13px; letter-spacing: .2em; color: var(--accent); margin-bottom: 8px; }
+.card h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.2; margin-bottom: 16px; }
+.card h2 { font-size: clamp(22px, 2.6vw, 32px); line-height: 1.35; margin-bottom: 12px; }
+.card p, .card li { color: var(--muted); font-size: 16px; }
+.card b { color: var(--fg); }
+.card .facts { padding-left: 0; list-style: none; }
+.card .facts li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.card .facts b { display: inline-block; width: 3em; color: var(--accent); }
+.card .how {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
+  font-size: 13px;
+}
+.card code { color: var(--fg); font-size: .95em; }
+.accent { color: var(--accent); }
+.tally { border-collapse: collapse; width: 100%; font-size: 15px; }
+.tally th { text-align: left; font-weight: 400; color: var(--muted); padding: 3px 0; }
+.tally td { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.tally tr + tr th, .tally tr + tr td { border-top: 1px solid rgba(255,255,255,.06); }
+.tally .sum th, .tally .sum td { color: var(--accent); border-top: 1px solid rgba(255,255,255,.3); }
+
+/* ---------- 読み終わったあと ---------- */
+.after { padding: 80px 5vw 120px; max-width: 900px; }
+.after h2 { font-size: 26px; margin-bottom: 16px; }
+.after p, .after li { color: var(--muted); }
+.after ul { padding-left: 1.2em; margin-bottom: 24px; }
+.after .source { font-size: 13px; margin-top: 32px; }
+
+/* ---------- スマホ: 文章は下、地図は上半分 ---------- */
+@media (max-width: 768px) {
+  .graphic::after { background: linear-gradient(0deg, rgba(14,26,36,.85) 0%, rgba(14,26,36,0) 45%); }
+  .step { align-items: flex-end; padding: 0 12px 6svh; }
+  .card { max-width: none; background: rgba(14, 26, 36, .85); padding: 18px 20px; }
+  .card h1 { font-size: 30px; }
+  .card p, .card li { font-size: 14px; }
+  .card .how { font-size: 12px; }
+  #labels .place { font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; transform: none; }
+  #labels .place, #map .dots circle { transition: none; }
+}

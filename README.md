@@ -30,7 +30,7 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
   - 印刷の前(`beforeprint`)に、アニメーションを終わりの状態で直接描き、3D を描き直してすぐ `toDataURL()` で `<img>` に差し替える
   - `deck.pdf` が書き出した結果。`deck-raw.pdf` は準備なしの比較用で、3D・グラフ・アニメが抜ける
 - `07-scroll/` — スクロールで進む縦長版(スクロールテリング)。図を画面に固定し、文章だけがスクロールする
-  - `index.html` は GSAP ScrollTrigger(pin・scrub)、`io.html` は IntersectionObserver で段階を切り替え、`css.html` は CSS の scroll-driven animations(`animation-timeline`)。同じ題材を3通りで作り比べる
+  - `index.html` は GSAP ScrollTrigger(scrub。図の固定は `position: sticky`)、`io.html` は IntersectionObserver で段階を切り替え、`css.html` は CSS の scroll-driven animations(`animation-timeline`)。同じ題材を3通りで作り比べる
 - `08-shader/` — GLSL シェーダー(`ShaderMaterial`)。ゆらぐ背景、地域別売上で色が変わる地球儀、粒子、温度の流れ、スライドのディゾルブ
   - 出典はスライドに記載(ダイキン工業 2026年3月期 決算短信の地域別売上)
 - `09-sankey/` — d3-sankey で、ダイキン工業の売上がどこから来てどこへ行くかをたどるサンキー図
@@ -38,17 +38,31 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
 - `10-plateau/` — 国土交通省 Project PLATEAU の3D都市モデル(東京都江戸川区、葛西臨海公園駅から北東へ 1.3km × 1.2km、建物 987 棟)を読み込み、浸水を見る
   - 作り方:CityGML(建物 LOD1、1kmメッシュ×4、約21MB)→ `build/parse_gml.py` で建物を取り出す → `build/clip.py` で範囲を切り出し、緯度経度(JGD2011)をメートルに直して範囲の中心を原点にする → `build/build_glb.py` を Blender で動かして `kasai.glb`(約2MB)に書き出す。元の CityGML はリポジトリに入れていない
   - 高さは PLATEAU のまま標高(T.P.)。地形データ(dem)は大きいので使わず、地面は建物の足もとの標高から補間した
+  - 地面には国土地理院の航空写真(地理院タイル「全国最新写真(シームレス)」ズーム17を36枚)をつなげて範囲どおりに切り抜いた `ground.jpg`(1画素 = 1m、約430KB)を貼る。作るのは `build/ground_photo.py`
+  - LOD1 は輪郭を高さの分だけ持ち上げた箱なので、見た目はシェーダーで足す:用途(`bldg:usage`)で色分け、階数から1階分の高さを出して壁に窓の帯を描く(倉庫・工場は窓なし)、太陽の影を地面に落とす
   - 浸水深などの属性は glTF の extras(Three.js の `userData`)で持ち、読み込み後に1つのメッシュにまとめる。シェーダーで「水面より下を青く」「PLATEAU の想定浸水深で色分け」を切り替える
   - スライダーは水面の標高を平らに上げるだけの見方(堤防や時間の変化は考えない)。PLATEAU の高潮の想定は「足もとの標高 + 浸水深」がほぼ T.P. +3.2m にそろっていたので、その位置に目印を付けた
   - 建物にマウスを乗せると、高さ・階数・足もとの標高・想定浸水深(高潮/洪水)が出る
-  - **出典**:国土交通省 Project PLATEAU「3D都市モデル(東京都江戸川区)2025年度」建築物モデル(https://www.mlit.go.jp/plateau/)を加工して作成。ライセンスは公共データ利用規約(第1.0版)(PDL1.0、CC BY 4.0 互換)
+  - **出典**:国土交通省 Project PLATEAU「3D都市モデル(東京都江戸川区)2025年度」建築物モデル(https://www.mlit.go.jp/plateau/)を加工して作成。ライセンスは公共データ利用規約(第1.0版)(PDL1.0、CC BY 4.0 互換)。地面の写真は国土地理院 地理院タイル「全国最新写真(シームレス)」(https://maps.gsi.go.jp/development/ichiran.html)を加工して作成
   - 作り直すとき(リポジトリのルートで。CityGML は [PLATEAU のデータカタログ](https://api.plateau.reearth.io/datacatalog/citygml/m:53393678) から 53393668・53393669・53393678・53393679 の bldg を取る):
 
     ```
     python -I 10-plateau/build/parse_gml.py all.json <ダウンロードした *_bldg_6697_op.gml>
     python -I -X utf8 10-plateau/build/clip.py all.json clip.json
     & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup --python 10-plateau/build/build_glb.py -- clip.json 10-plateau/kasai.glb
+    python -I 10-plateau/build/ground_photo.py clip.json <地理院タイル 17_x_y.jpg のフォルダ> 10-plateau/ground.jpg
     ```
+- `11-horizontal/` — 縦スクロールの途中に、横へ流れる区間を入れる(ScrollTrigger の `pin` と `containerAnimation`)。題材はダイキン工業の沿革
+  - 出典はスライドに記載(ダイキン工業の公式資料・有価証券報告書ほか)
+- `12-morph/` — 1つの D3 グラフを、棒 → 色分け → 2期を並べる → 積み上げ → 散布図、とスクロールで変形させる
+  - `index.html` は段階で切り替える版、`scrub.html` は連続でつなぐ版。データは `table.js`、描画は `chart.js` で共通
+  - 出典はスライドに記載(ダイキン工業 2026年3月期 決算短信の地域別売上)
+- `13-frames/` — 連番画像のスクラブ。スクロール量に合わせて、島を一周撮った120枚の画像をコマ送りする
+  - `render.py` で Blender から撮り、`encode.py` で WebP にして `frames/` に置く(2組、合計約4.5MB)
+- `14-map/` — 世界地図の上で、ズームしながらダイキン工業の生産拠点37か所をスクロールで巡る(D3)
+  - 拠点の出典はスライドに記載(ダイキン工業 公式サイトのグループ会社一覧)。点の位置は都市のおおよその中心
+- `15-explode/` — 室外機の3Dの分解図。スクロールに合わせて部品(ファン・熱交換器・圧縮機・電装品)が分かれていく
+  - モデルは `build_unit.py` を Blender で動かして作った模式図(`outdoor_unit.blend` → `outdoor_unit.glb`)。特定の製品の形や寸法は写していない
 - `blender/` — モデルの元データ
   - `build_island.py` … 島の土台(芝・岩・木・小屋・風車)を作って `03-blender/island.glb` に書き出すスクリプト
   - `decorate_island.py` … 土台に細部と動きを足すスクリプト(ドアと窓、池、丸い木、上下する雲と岩)

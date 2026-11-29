@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12 morph B: 連続でつなぐ(scrub) — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm",
+  "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+} }
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <a href="./">A <span class="l">段階(IntersectionObserver)</span><span class="s">段階</span></a>
+  <a href="scrub.html" aria-current="page">B <span class="l">連続(scrub)</span><span class="s">連続</span></a>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic"><div class="chart" id="chart"></div></div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 12 · B</div>
+      <h1>ダイキンの売上は<br><span class="accent">どこで伸びたか</span></h1>
+      <p>2026年3月期の地域別の売上です。いちばん大きいのは<b>米国の1兆7,865億円</b>で、全体の3分の1を超えます。</p>
+      <p class="how">この版: GSAP ScrollTrigger の <code>scrub</code>。スクロール量が、そのまま「2つの形の混ぜ具合」になります。ゆっくり戻すと、形も戻ります。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">COLOR</div>
+      <h2>地域に色を付ける</h2>
+      <p>ここから先、<b>色は地域</b>を表します。形が変わっても、同じ色の四角を目で追ってください。</p>
+      <p class="how">変えたのは <code>fill</code> だけ。要素は同じ rect のままです。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">TWO YEARS</div>
+      <h2>前の期と並べる</h2>
+      <p>薄い棒が2025年3月期です。米国(+9.2%)と欧州(+10.0%)は伸び、<b>中国とアジア・オセアニアは縮みました</b>。</p>
+      <p class="how">前期の rect は、最初から今期の棒の裏に透明で重ねてありました。ここで横に割れて出てきます。途中で止めると、半分だけ割れた棒が見えます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">STACKED</div>
+      <h2>合計は5兆円を超えた</h2>
+      <p>4兆7,523億円 → <b>5兆150億円(+5.5%)</b>。増えた2,627億円のうち、米国と欧州で9割近く(2,282億円)を占めます。</p>
+      <p class="how">同じ rect が、今度は年度の柱に積まれます。軸は補間すると読めないので、2つの段階の真ん中あたり(35〜65%)だけで入れ替えています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">SCATTER</div>
+      <h2>大きくて、なお伸びている</h2>
+      <p>右ほど売上が大きく、上ほど伸びています。米国は<b>最大のうえに +9.2%</b>。点線より下は中国(−4.5%)とアジア・オセアニア(−1.7%)です。</p>
+      <p class="how">rect の幅と高さをそろえ、角を半分丸めて円にしました。止めて見ると、棒が丸まりながら点へ縮んでいく途中が見えます。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この版(B)の仕組み</h2>
+  <ul>
+    <li>グラフ側は A と同じ。違うのは渡し方だけで、A は段階の番号を渡し、B は「進み具合 p」(例: 2.37)を渡します。</li>
+    <li>p = 2.37 なら、段階2の形と段階3の形を 37% だけ混ぜて置きます(数は直線で、色は <code>d3.interpolate</code> で)。<code>transition</code> は使っていません。</li>
+    <li>どの途中の形も見えるので、途中で要素が重なったり裏返ったりしないかを、レイアウトを作るときに気にする必要があります。</li>
+    <li>動きを減らす設定では <code>scrub</code> をやめ、段落が変わったときに段階の形をすぐに置きます(<code>gsap.matchMedia</code>)。</li>
+  </ul>
+  <h3>表で見る</h3>
+  <div id="table"></div>
+  <p class="source">出典: ダイキン工業「2026年3月期 決算短信〔日本基準〕(連結)」(2026年5月12日)セグメント情報の「顧客との契約から生じる収益」の地域別の内訳(17〜18ページ)。単位は百万円(百万円未満切り捨て)、表示は億円未満を四捨五入。前期比・増減額はその金額から計算しました。地域の合計は、切り捨てのため連結売上高(5,015,036百万円)と数百万円ずれます。原典での地域名は「その他」です。</p>
+</section>
+
+<script type="module">
+import { gsap } from 'gsap/index.js';
+import { ScrollTrigger } from 'gsap/ScrollTrigger.js';
+import { createMorph, STAGE_COUNT } from './chart.js';
+import { renderTable } from './table.js';
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+const chart = createMorph(document.getElementById('chart'));
+renderTable(document.getElementById('table'));
+
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1; // = STAGE_COUNT - 1
+
+gsap.matchMedia().add({
+  motion: '(prefers-reduced-motion: no-preference)',
+  reduce: '(prefers-reduced-motion: reduce)',
+}, (ctx) => {
+  const { reduce } = ctx.conditions;
+
+  if (!reduce) {
+    // 連続: 最初の段落の中心 → 最後の段落の中心 を、p = 0 → last に対応させる
+    const state = { p: 0 };
+    gsap.to(state, {
+      p: last,
+      ease: 'none',
+      onUpdate: () => chart.setP(state.p),
+      scrollTrigger: {
+        trigger: steps[0], start: 'center center',
+        endTrigger: steps[last], end: 'center center',
+        scrub: 0.6,
+      },
+    });
+  }
+
+  steps.forEach((step, i) => {
+    ScrollTrigger.create({
+      trigger: step, start: 'top center', end: 'bottom center',
+      onToggle: (self) => {
+        step.classList.toggle('active', self.isActive);
+        if (self.isActive && reduce) chart.goTo(i, 0); // 動きを減らす設定: 段階で置き換える
+      },
+    });
+  });
+});
+
+const bar = document.getElementById('bar');
+ScrollTrigger.create({
+  start: 0, end: 'max',
+  onUpdate: (self) => { bar.style.transform = `scaleX(${self.progress})`; },
+});
+</script>
+</body>
+</html>

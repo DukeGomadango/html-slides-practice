@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>13 frames: 連番画像のスクラブ — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <span class="title">PRACTICE 13 · 連番画像のスクラブ</span>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <canvas id="stage" aria-label="浮島を一周回すターンテーブルの連番画像" role="img"></canvas>
+    <div id="loading">画像を読み込み中…</div>
+    <div class="hud" id="hud" aria-live="off">
+      <div class="row"><span>コマ <b id="frameNo">—</b> / <span id="frameCount">—</span></span><span id="setName">—</span></div>
+      <div class="row"><span id="loadText">読み込み 0 / 0</span><span id="sizeText"></span></div>
+      <div class="meter"><i id="meter"></i></div>
+    </div>
+  </div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 13</div>
+      <h1>スクロールで<br><span class="accent">島を回す</span></h1>
+      <p>07 と同じ島ですが、今回はブラウザで 3D を描いていません。Blender で撮った 120 枚の画像を、スクロールに合わせて差し替えています。</p>
+      <p class="how">下へスクロールしてください。画面の隅に、いま描いているコマの番号が出ます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">ONE FRAME = ONE IMAGE</div>
+      <h2>1コマ = 1枚の画像</h2>
+      <p>スクロールの進み具合(0〜1)に、コマ数をかけて番号にします。その番号の画像を <code>drawImage</code> で canvas に1枚描くだけです。</p>
+      <p class="how">番号が変わらないあいだは描き直しません。描くのは <code>requestAnimationFrame</code> の中で1回だけです。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">PRELOAD</div>
+      <h2>先に全部読んでおく</h2>
+      <p>読み込みは「最初と最後 → 真ん中 → 4分の1 …」と、間を埋めていく順にしています。途中で速くスクロールされても、近いコマで代わりに描けます。</p>
+      <p class="how">読めた画像は <code>img.decode()</code> で展開まで済ませておきます。描くときに初めて展開すると、カクつきます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">TWO SIZES</div>
+      <h2>スマホには小さい組を</h2>
+      <p>1080px 角と 540px 角の2組を用意しました。描く大きさ × 画面の密度から、どちらを読むかを JS で決めます(画面の隅に出ています)。</p>
+      <p class="how">canvas には <code>&lt;img srcset&gt;</code> が使えないので、自分で選びます。読み始めたあとで組を替えると二重に読むので、最初に1回だけ決めます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">VS VIDEO / VS 3D</div>
+      <h2>動画や 3D との違い</h2>
+      <p>動画の <code>currentTime</code> で送るほうが軽いのですが、戻したり急に動かしたりするとカクつきます。連番画像は重い代わりに、どのコマへもすぐ止まれます。</p>
+      <p class="how">07 のように 3D をその場で描けば、視点を自由に変えられます。連番画像は撮った道しか通れませんが、端末の性能に関係なく同じ絵が出ます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">THE END</div>
+      <h2>一周して元の位置へ</h2>
+      <p>120 枚目の次は 1 枚目につながるように撮っています。</p>
+      <p class="how">動きを減らす設定では、スクラブをやめて段落ごとに1コマずつ切り替えます。読むのもその 6 コマだけです。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この練習の仕組み</h2>
+  <ul>
+    <li>図の固定は 07 と同じ <code>position: sticky</code>。最初の段落の中心から最後の段落の中心までを1本の ScrollTrigger(<code>scrub: 0.5</code>)にし、進み具合をコマ番号に直しています。</li>
+    <li>画像は背景を透明にして書き出し、背景のグラデーションは CSS で描いています。絵の位置は canvas の中で決めているので、文章のカードを避けて右(スマホでは上)に寄せています。</li>
+    <li>組の選び方: 描く大きさ(CSS の px)× 画面の密度(最大2)が 760px 以下なら 540px の組、それより大きければ 1080px の組。確かめるときは <code>?set=sm</code> / <code>?set=lg</code> で固定できます。</li>
+  </ul>
+
+  <h3>作り方(Blender → WebP)</h3>
+  <ul>
+    <li><code>13-frames/render.py</code>: 空のシーンに <code>03-blender/island.glb</code> を読み込み、島の中心に置いた空の親ごとカメラを1周回して、120 枚の PNG をバックグラウンドで書き出します(開いている Blender には触りません)。</li>
+    <li><code>13-frames/encode.py</code>: PNG を 1080px と 540px の WebP に変換し、合計の容量を表示します。PNG はリポジトリに入れません。</li>
+  </ul>
+
+  <h3>方法の比べ方</h3>
+  <table>
+    <tr><th></th><th>連番画像(13)</th><th>動画の currentTime</th><th>その場で 3D(07)</th></tr>
+    <tr><th>容量</th><td>重い(数 MB)</td><td>軽い</td><td>モデルだけ(数百 KB)</td></tr>
+    <tr><th>スクラブの滑らかさ</th><td>どのコマへもすぐ</td><td>戻すとカクつきやすい</td><td>端末の性能しだい</td></tr>
+    <tr><th>絵の質</th><td>Blender で撮ったまま</td><td>同じ(圧縮でにじむ)</td><td>ブラウザの描画まで</td></tr>
+    <tr><th>あとから変える</th><td>撮り直し</td><td>撮り直し</td><td>コードで変えられる</td></tr>
+  </table>
+
+  <p class="source">3Dモデル: このリポジトリの 03-blender で Blender から書き出した island.glb を、Blender 5.3(EEVEE)で撮影しました。</p>
+</section>
+
+<script type="module">
+import { gsap } from 'gsap/index.js';
+import { ScrollTrigger } from 'gsap/ScrollTrigger.js';
+import { createSequence } from './frames.js';
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+const COUNT = 120;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1;
+const canvas = document.getElementById('stage');
+
+// 絵の置き場所: 横長は右へ、縦長(スマホ)は上へ。scale は短い辺に対する大きさ
+const portrait = () => canvas.clientWidth / canvas.clientHeight < 0.8;
+const fit = (w, h) => portrait()
+  ? { x: 0.5, y: 0.3, scale: 0.92 }
+  : { x: 0.66, y: 0.5, scale: 1 };
+
+// どちらの組を読むか: 描く大きさ × 密度(最大2)で決める。?set= で固定もできる
+const forced = new URLSearchParams(location.search).get('set');
+const drawPx = Math.min(canvas.clientWidth, canvas.clientHeight) * fit(1, 1).scale * Math.min(devicePixelRatio, 2);
+const SET = forced === 'lg' || forced === 'sm' ? forced : (drawPx <= 760 ? 'sm' : 'lg');
+const SIZE = { lg: 1080, sm: 540 }[SET];
+
+// 段落ごとの代表のコマ(動きを減らす設定で使う)
+const stepFrame = (i) => Math.round((i / last) * (COUNT - 1));
+const only = reduce ? steps.map((_, i) => stepFrame(i)) : null;
+
+const hud = document.getElementById('hud');
+const $ = (id) => document.getElementById(id);
+$('frameCount').textContent = COUNT;
+$('setName').textContent = `${SET}(${SIZE}px)`;
+$('sizeText').textContent = reduce ? '動きを減らす設定' : '';
+
+const seq = createSequence(canvas, {
+  count: COUNT,
+  url: (i) => `frames/${SET}/${String(i + 1).padStart(3, '0')}.webp`,
+  only,
+  fit,
+  onProgress: (n, total) => {
+    $('loadText').textContent = `読み込み ${n} / ${total}`;
+    $('meter').style.transform = `scaleX(${n / total})`;
+    $('loading').hidden = true; // 1枚でも来れば、近いコマで描ける
+    if (n === total) hud.classList.add('done');
+  },
+});
+seq.ready.catch((err) => { $('loading').textContent = '画像を読み込めませんでした'; console.error(err); });
+
+// いま出ているコマの番号を表示(描いたコマ。読めていないときは近いコマが出る)
+let shownNo = -2;
+gsap.ticker.add(() => {
+  if (seq.shown !== shownNo) {
+    shownNo = seq.shown;
+    $('frameNo').textContent = shownNo < 0 ? '—' : String(shownNo + 1).padStart(3, '0');
+  }
+});
+
+if (!reduce) {
+  const state = { f: 0 };
+  gsap.to(state, {
+    f: COUNT - 1,
+    ease: 'none',
+    onUpdate: () => seq.set(state.f),
+    scrollTrigger: {
+      trigger: steps[0], start: 'center center',
+      endTrigger: steps[last], end: 'center center',
+      scrub: 0.5,
+    },
+  });
+}
+
+steps.forEach((step, i) => {
+  ScrollTrigger.create({
+    trigger: step, start: 'top center', end: 'bottom center',
+    onToggle: (self) => {
+      step.classList.toggle('active', self.isActive);
+      if (self.isActive && reduce) seq.set(stepFrame(i)); // その場で切り替え
+    },
+  });
+});
+
+const bar = $('bar');
+ScrollTrigger.create({
+  start: 0, end: 'max',
+  onUpdate: (self) => { bar.style.transform = `scaleX(${self.progress})`; },
+});
+</script>
+</body>
+</html>
