@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10 plateau — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/+esm"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0c1620;
+    --fg: #eef3f6;
+    --muted: #a3b4c2;
+    --accent: #ffb454;
+    --water: #4aa3ff;
+    --panel: rgba(12, 22, 32, .86);
+    --line: rgba(255,255,255,.16);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: radial-gradient(ellipse at 65% 45%, #1b3142 0%, var(--bg) 70%);
+    overflow: hidden;
+  }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(12,22,32,.92) 0%, rgba(12,22,32,.6) 36%, rgba(12,22,32,0) 56%);
+    transition: opacity .6s;
+  }
+  #deck.interactive #shade { opacity: 0; }
+
+  .slide {
+    position: absolute; inset: 0;
+    padding: 120px 140px;
+    display: flex; flex-direction: column; justify-content: center;
+    max-width: 1040px;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .slide.active { visibility: visible; }
+  .slide > * { opacity: 0; }
+  .slide h1 { font-size: 104px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; text-wrap: balance; }
+  .slide h2 { font-size: 72px; font-weight: 700; line-height: 1.25; margin-bottom: 36px; text-wrap: balance; }
+  .slide p { font-size: 36px; line-height: 1.7; color: var(--muted); }
+  .slide p + p { margin-top: 20px; }
+  .accent { color: var(--accent); }
+  .water { color: var(--water); }
+  .label { font-size: 26px; letter-spacing: .2em; color: var(--accent); margin-bottom: 24px; }
+  .facts { display: flex; gap: 48px; margin-top: 40px; }
+  .facts div { font-size: 26px; color: var(--muted); }
+  .facts b { display: block; font-size: 56px; color: var(--fg); font-weight: 900; line-height: 1.2; }
+
+  /* 触れるスライド:文字は左下に小さく */
+  .slide.hint { justify-content: flex-end; padding-bottom: 130px; }
+  .slide.hint h2 { font-size: 54px; margin-bottom: 14px; }
+  .slide.hint p { font-size: 30px; }
+
+  /* 浸水スライダーのパネル(左) */
+  .slide.flood { justify-content: flex-start; padding: 80px 0 0 80px; max-width: 760px; }
+  .slide.flood h2 { font-size: 54px; margin-bottom: 12px; }
+  .slide.flood > p { font-size: 28px; line-height: 1.6; margin-bottom: 28px; }
+  .panel {
+    pointer-events: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+    padding: 32px 36px;
+  }
+  .modes { display: flex; gap: 8px; margin-bottom: 28px; }
+  .modes button {
+    flex: 1; font: inherit; font-size: 24px; padding: 12px 8px; border-radius: 10px; cursor: pointer;
+    color: var(--muted); background: transparent; border: 1px solid var(--line);
+  }
+  .modes button[aria-pressed="true"] { color: #0c1620; background: var(--fg); border-color: var(--fg); font-weight: 700; }
+  .level-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+  .level-row span { font-size: 24px; color: var(--muted); }
+  .level-row output { font-size: 52px; font-weight: 900; color: var(--water); }
+  .slider-wrap { position: relative; padding-bottom: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--water); height: 36px; cursor: pointer; }
+  .tick {
+    position: absolute; top: 34px; transform: translateX(-50%);
+    font-size: 20px; color: var(--accent); white-space: nowrap; cursor: pointer;
+    background: none; border: 0; font-family: inherit; padding: 4px 0 0;
+  }
+  .tick::before { content: ""; position: absolute; left: 50%; top: -6px; width: 2px; height: 10px; background: var(--accent); }
+  .bars { display: grid; gap: 18px; }
+  .bar .name { display: flex; justify-content: space-between; font-size: 24px; margin-bottom: 6px; }
+  .bar .name b { font-size: 26px; }
+  .bar .track { height: 20px; background: rgba(255,255,255,.08); border-radius: 6px; overflow: hidden; display: flex; }
+  .bar .track i { display: block; height: 100%; transition: width .25s; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 22px; font-size: 20px; color: var(--muted); }
+  .legend span::before {
+    content: ""; display: inline-block; width: 16px; height: 16px; border-radius: 4px;
+    margin-right: 8px; vertical-align: -2px; background: var(--c);
+  }
+  .slide .note { font-size: 20px; color: var(--muted); margin-top: 18px; line-height: 1.6; }
+  .panel[hidden-mode="plateau"] .only-water { display: none; }
+  .panel[hidden-mode="water"] .only-plateau { display: none; }
+
+  /* 手順の図 */
+  .flow { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; counter-reset: step; }
+  .flow .step::before { counter-increment: step; content: counter(step) " "; color: var(--accent); }
+  .flow .step {
+    border: 2px solid var(--line); border-radius: 16px;
+    padding: 18px 22px; background: rgba(255,255,255,.04);
+    font-size: 26px; font-weight: 700; line-height: 1.4;
+  }
+  .flow .step small { display: block; font-size: 20px; font-weight: 400; color: var(--muted); }
+  .credit-box { margin-top: 36px; font-size: 22px; line-height: 1.7; color: var(--muted); }
+  .credit-box a { color: var(--fg); }
+
+  /* 3D の上に重ねる名札 */
+  .tag {
+    position: absolute; left: 0; top: 0; pointer-events: none;
+    font-size: 26px; font-weight: 700; white-space: nowrap;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(12,22,32,.78); border: 1px solid var(--line);
+    transform: translate(-50%, -100%); opacity: 0; transition: opacity .4s;
+  }
+  .tag.station { color: #0c1620; background: var(--accent); border-color: var(--accent); }
+  .tag.show { opacity: 1; }
+
+  #tip {
+    position: absolute; pointer-events: none; z-index: 5;
+    background: rgba(12,22,32,.94); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 18px; font-size: 22px; line-height: 1.6; min-width: 300px;
+    opacity: 0; transition: opacity .15s;
+  }
+  #tip.show { opacity: 1; }
+  #tip b { font-size: 24px; }
+  #tip .dim { color: var(--muted); }
+
+  #credit {
+    position: absolute; left: 40px; bottom: 26px; font-size: 18px; color: var(--muted);
+    pointer-events: none;
+  }
+  #loading { position: absolute; right: 80px; top: 60px; font-size: 28px; color: var(--muted); }
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .4s ease; }
+  #page { position: absolute; right: 60px; bottom: 26px; font-size: 26px; color: var(--muted); }
+  /* タッチ端末:3D が全面のスライドではスワイプで送れないので、ボタンを出す */
+  #nav { position: absolute; right: 180px; bottom: 16px; display: none; gap: 12px; }
+  #nav button { font-size: 30px; width: 72px; height: 56px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+  @media (pointer: coarse) { #nav { display: flex; } }
+</style>
+</head>
+<body>
+<div id="deck">
+  <canvas id="stage"></canvas>
+  <div id="shade"></div>
+  <div id="tags"></div>
+
+  <section class="slide" data-cam="650,620,1250" data-look="0,0,0" data-shift="420">
+    <div class="label">PRACTICE 10 ・ PROJECT PLATEAU</div>
+    <h1>駅のまわりを<br><span class="water">水に沈めて</span>みる</h1>
+    <p>国土交通省の3D都市モデル PLATEAU で、葛西臨海公園駅(東京都江戸川区)のまわりの街を3Dにしました。</p>
+  </section>
+
+  <section class="slide" data-cam="0,2000,260" data-look="0,0,-10" data-shift="400" data-tags>
+    <div class="label">WHERE</div>
+    <h2>駅から北東へ<br>1.3km × 1.2km</h2>
+    <p>駅のある<b class="accent">臨海町</b>は埋め立て地。北東の<b class="accent">南葛西</b>は、もとからの低い土地に広がる住宅地です。</p>
+    <div class="facts">
+      <div><b data-count>987</b>棟(LOD1)</div>
+      <div><b>約4m</b>臨海町の地面</div>
+      <div><b>約1m</b>南葛西の地面</div>
+    </div>
+  </section>
+
+  <section class="slide hint" data-cam="-1150,520,900" data-look="0,0,-40" data-shift="300" data-interactive data-tags>
+    <div class="label">TRY IT</div>
+    <h2>ドラッグで回す</h2>
+    <p>ホイール/ピンチで拡大縮小。建物にマウスを乗せると、高さ・階数・浸水の想定が出ます。このページはクリックでは進みません(← → キーで移動)。</p>
+  </section>
+
+  <section class="slide flood" data-cam="-620,1000,980" data-look="260,0,-220" data-shift="420" data-interactive data-flood>
+    <div class="label">FLOOD</div>
+    <h2>水面を上げると、<br>どこから浸かる?</h2>
+    <p>スライダーで水面の高さ(東京湾の平均海面 T.P. から)を変えてください。</p>
+    <div class="panel" id="panel" hidden-mode="water">
+      <div class="modes" role="group" aria-label="色分け">
+        <button type="button" data-mode="water" aria-pressed="true">水面の高さで見る</button>
+        <button type="button" data-mode="plateau" aria-pressed="false">PLATEAU の想定で見る</button>
+      </div>
+      <div class="only-water">
+        <div class="level-row"><span>水面の高さ</span><output id="levelOut">T.P. +0.0m</output></div>
+        <div class="slider-wrap">
+          <input type="range" id="level" min="0" max="6" step="0.1" value="0" aria-label="水面の高さ(m)">
+          <button type="button" class="tick" id="tick">想定の高潮 ≈ +3.2m</button>
+        </div>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="legend" id="legend"></div>
+      <p class="note only-water">堤防や時間の変化は考えない、水面を平らに上げるだけの見方です。</p>
+      <p class="note only-plateau">東京都の高潮浸水想定(想定し得る最大規模)を、PLATEAU が建物ごとに持たせた浸水深です。</p>
+    </div>
+  </section>
+
+  <section class="slide" data-cam="-1250,650,700" data-look="-200,0,-150" data-shift="560" data-water="3.2">
+    <div class="label">FINDINGS</div>
+    <h2>浸かるかどうかは<br><span class="accent">地面の高さ</span>で決まる</h2>
+    <p>PLATEAU の高潮の想定は、建物ごとの「足もとの標高 + 浸水深」がほぼ T.P. +3.2m にそろっていました。水面の高さが1つ決まると、低い南葛西は 0.5〜3m 浸かり、高い臨海町はほとんど浸かりません。</p>
+    <p>駅のすぐ近くより、少し離れた住宅地のほうが深い ── 地図の色だけではつかみにくいことが、高さを持った3Dだと見えます。</p>
+  </section>
+
+  <section class="slide" data-cam="800,1000,1100" data-look="0,0,0" data-shift="460" data-enter="spin">
+    <div class="label">HOW &amp; SOURCE</div>
+    <h2>作り方と出典</h2>
+    <div class="flow">
+      <div class="step">PLATEAU CityGML<small>建物 1kmメッシュ×4(約21MB)</small></div>
+      <div class="step">範囲を切り出す<small>緯度経度→メートル、中心を原点に</small></div>
+      <div class="step">Blender で GLB<small>kasai.glb(約2MB)</small></div>
+      <div class="step">Three.js<small>GLTFLoader + シェーダー</small></div>
+    </div>
+    <div class="credit-box">
+      出典:国土交通省 Project PLATEAU「3D都市モデル(東京都江戸川区)2025年度」建築物モデル LOD1<br>
+      (<a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">https://www.mlit.go.jp/plateau/</a>)を加工して作成。<br>
+      ライセンス:公共データ利用規約(第1.0版)(PDL1.0、CC BY 4.0 互換)。<br>
+      地面は地形データではなく、建物の足もとの標高から補間したものです。
+    </div>
+  </section>
+
+  <div id="tip"></div>
+  <div id="credit">出典:国土交通省 Project PLATEAU(東京都江戸川区 3D都市モデル 2025年度)を加工して作成</div>
+  <div id="loading">街を読み込み中…</div>
+  <div id="nav"><button type="button" data-go="-1" aria-label="前へ">‹</button><button type="button" data-go="1" aria-label="次へ">›</button></div>
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { gsap } from 'gsap';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = -1;
+let scale = 1;
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= Three.js のシーン ================= */
+const canvas = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(1920, 1080, false);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1920 / 1080, 5, 8000);
+const lookTarget = new THREE.Vector3();
+
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x2a3440, 1.6));
+const sun = new THREE.DirectionalLight(0xfff3e0, 2.2);
+sun.position.set(-600, 900, 400);
+scene.add(sun);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enabled = false;
+controls.enableDamping = true;
+controls.minDistance = 150;
+controls.maxDistance = 2600;
+controls.maxPolarAngle = Math.PI * 0.47;   // 地面の下に回り込まない
+
+const holder = new THREE.Group();
+scene.add(holder);
+
+/* ================= 色の決まり ================= */
+// 浸水深の色は「水害ハザードマップ作成の手引き」の凡例に合わせる
+const BANDS = [
+  { max: 0.5, color: '#f7f5a9', label: '0.5m未満' },
+  { max: 3, color: '#ffd8c0', label: '0.5〜3m' },
+  { max: 5, color: '#ffb7b7', label: '3〜5m' },
+  { max: Infinity, color: '#ff9191', label: '5m以上' },
+];
+const NO_DATA = '#5d6b78';
+const BUILDING = '#dfe4e8';
+const WATER = '#3f8fe0';
+
+const uniforms = {
+  uWater: { value: 0 },
+  uMode: { value: 0 },            // 0 = 水面の高さで見る、1 = PLATEAU の想定で見る
+  uHover: { value: -1 },
+  uBase: { value: new THREE.Color(BUILDING) },
+  uNoData: { value: new THREE.Color(NO_DATA) },
+  uWaterColor: { value: new THREE.Color(WATER) },
+  uHoverColor: { value: new THREE.Color('#ffb454') },
+  uBand: { value: BANDS.map((b) => new THREE.Color(b.color)) },
+};
+
+// 建物:標準マテリアルに、水面より下を青くする/想定の浸水深で塗る処理を足す
+function buildingMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 aInfo;          // x = 建物の番号, y = 足もとの標高, z = 高潮の想定浸水深(なしは -1)
+        varying vec3 vInfo;
+        varying float vY;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vInfo = aInfo;
+        vY = (modelMatrix * vec4(transformed, 1.0)).y;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uWater, uMode, uHover;
+        uniform vec3 uBase, uNoData, uWaterColor, uHoverColor, uBand[4];
+        varying vec3 vInfo;
+        varying float vY;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 c = uBase;
+        if (uMode > 0.5) {
+          float d = vInfo.z;
+          c = d < 0.0 ? uNoData : d < 0.5 ? uBand[0] : d < 3.0 ? uBand[1] : d < 5.0 ? uBand[2] : uBand[3];
+        } else if (vY < uWater) {
+          // 水面より下:深いほど濃い青
+          c = mix(uBase, uWaterColor, 0.55 + 0.35 * clamp((uWater - vY) / 3.0, 0.0, 1.0));
+        }
+        if (abs(vInfo.x - uHover) < 0.5) c = mix(c, uHoverColor, 0.75);
+        diffuseColor.rgb = c;`);
+  };
+  return m;
+}
+
+/* ================= モデルの読み込み ================= */
+const info = [];          // 建物ごとの属性(extras)
+let cityMesh = null;
+let groundMesh = null;
+let waterBox = null;
+let size = { x: 1300, z: 1220 };
+let tideSurface = 3.22;
+const tagAnchors = [];    // 名札を置く3Dの点
+
+new GLTFLoader().load('kasai.glb', (gltf) => {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  try { tideSurface = JSON.parse(root.userData.meta).tideSurfaceMedian ?? tideSurface; } catch {}
+
+  const geoms = [];
+  let station = new THREE.Vector3(-450, 0, 10);
+  root.traverse((o) => {
+    if (o.name === 'station') station = o.getWorldPosition(new THREE.Vector3());
+    if (!o.isMesh) return;
+    if (o.name === 'ground') {
+      groundMesh = o;
+      return;
+    }
+    const id = info.length;
+    const u = o.userData;
+    info.push({
+      name: u.bname, addr: u.addr, z0: u.z0, h: u.h,
+      floors: u.floors >= 0 ? u.floors : null,
+      tide: u.tide >= 0 ? u.tide : null, river: u.river >= 0 ? u.river : null,
+      center: new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()),
+    });
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const n = g.attributes.position.count;
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = id; a[i * 3 + 1] = u.z0; a[i * 3 + 2] = u.tide; }
+    g.setAttribute('aInfo', new THREE.BufferAttribute(a, 3));
+    geoms.push(g);
+  });
+
+  cityMesh = new THREE.Mesh(mergeGeometries(geoms), buildingMaterial());
+  holder.add(cityMesh);
+
+  // 地面:建物の足もとの標高から補間した格子。側面を付けて模型のように見せる
+  const gbox = new THREE.Box3().setFromObject(groundMesh);
+  size = { x: gbox.max.x - gbox.min.x, z: gbox.max.z - gbox.min.z };
+  groundMesh.material = new THREE.MeshStandardMaterial({ color: '#56675d', roughness: 1 });
+  groundMesh.geometry.computeVertexNormals();
+  holder.add(groundMesh);
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(size.x, 1, size.z),
+    new THREE.MeshStandardMaterial({ color: '#2b3843', roughness: 1 }),
+  );
+  base.scale.y = 30;
+  base.position.y = -15;
+  holder.add(base);
+
+  // 水:上面が水面になる箱。側面で水の厚みが見える
+  waterBox = new THREE.Mesh(
+    new THREE.BoxGeometry(size.x + 0.5, 1, size.z + 0.5),
+    new THREE.MeshStandardMaterial({ color: WATER, transparent: true, opacity: 0.5, roughness: 0.2, depthWrite: false }),
+  );
+  waterBox.renderOrder = 2;
+  holder.add(waterBox);
+
+  // 駅の目印
+  const pin = new THREE.Mesh(new THREE.ConeGeometry(14, 40, 4), new THREE.MeshBasicMaterial({ color: '#ffb454' }));
+  pin.rotation.x = Math.PI;
+  pin.position.set(station.x, 70, station.z);
+  holder.add(pin);
+
+  // 名札:駅と、町ごとの建物の中心
+  const town = (key) => {
+    const c = info.filter((b) => b.addr?.includes(key)).map((b) => b.center);
+    return c.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(c.length);
+  };
+  addTag('葛西臨海公園駅', new THREE.Vector3(station.x, 95, station.z), 'station');
+  addTag('臨海町(埋め立て地)', town('臨海町').setY(60));
+  addTag('南葛西', town('南葛西').setY(60));
+
+  setupFloodPanel();
+  setLevel(Number(levelInput.value));
+  applySlideWater(slides[current]);
+  document.getElementById('loading').remove();
+}, undefined, (err) => {
+  document.getElementById('loading').textContent = 'モデルを読み込めませんでした';
+  console.error(err);
+});
+
+/* ================= 名札 ================= */
+const tagsEl = document.getElementById('tags');
+function addTag(text, pos, cls = '') {
+  const el = document.createElement('div');
+  el.className = `tag ${cls}`;
+  el.textContent = text;
+  tagsEl.append(el);
+  tagAnchors.push({ el, pos });
+}
+const tmp = new THREE.Vector3();
+function updateTags() {
+  const show = slides[current]?.hasAttribute('data-tags');
+  for (const t of tagAnchors) {
+    tmp.copy(t.pos).project(camera);
+    t.el.classList.toggle('show', !!show && tmp.z < 1);
+    t.el.style.left = `${(tmp.x + 1) * 960}px`;
+    t.el.style.top = `${(1 - tmp.y) * 540}px`;
+  }
+}
+
+/* ================= 浸水スライダー ================= */
+const levelInput = document.getElementById('level');
+const levelOut = document.getElementById('levelOut');
+const panel = document.getElementById('panel');
+const barsEl = document.getElementById('bars');
+const towns = [
+  { key: '南葛西', label: '南葛西' },
+  { key: '臨海町', label: '臨海町(駅側)' },
+];
+
+function setupFloodPanel() {
+  // 想定の水面の目印をスライダーの上に置く
+  const tick = document.getElementById('tick');
+  tick.textContent = `想定の高潮 ≈ +${tideSurface.toFixed(1)}m`;
+  tick.style.left = `${(tideSurface / Number(levelInput.max)) * 100}%`;
+  tick.addEventListener('click', () => animateLevel(Math.round(tideSurface * 10) / 10));
+
+  barsEl.innerHTML = towns.map((t) => `
+    <div class="bar" data-town="${t.key}">
+      <div class="name"><span>${t.label}</span><b></b></div>
+      <div class="track"></div>
+    </div>`).join('');
+  document.getElementById('legend').innerHTML =
+    BANDS.slice(0, 3).map((b) => `<span style="--c:${b.color}">${b.label}</span>`).join('') +
+    `<span style="--c:${NO_DATA}">想定なし</span>`;
+  updateBars();
+}
+
+// 町ごとに、浸かる建物を浸水深の帯で数える
+function updateBars() {
+  const mode = uniforms.uMode.value > 0.5 ? 'plateau' : 'water';
+  const level = uniforms.uWater.value;
+  for (const t of towns) {
+    const list = info.filter((b) => b.addr?.includes(t.key));
+    const counts = BANDS.map(() => 0);
+    for (const b of list) {
+      const d = mode === 'plateau' ? b.tide : level - b.z0;
+      if (d == null || d <= 0) continue;
+      counts[BANDS.findIndex((band) => d < band.max)]++;
+    }
+    const wet = counts.reduce((s, v) => s + v, 0);
+    const el = barsEl.querySelector(`[data-town="${t.key}"]`);
+    el.querySelector('b').textContent = `${wet} / ${list.length}棟が浸かる`;
+    el.querySelector('.track').innerHTML = counts
+      .map((c, i) => `<i style="width:${(c / list.length) * 100}%;background:${BANDS[i].color}"></i>`).join('');
+  }
+}
+
+function setLevel(v) {
+  uniforms.uWater.value = v;
+  levelOut.textContent = `T.P. +${v.toFixed(1)}m`;
+  if (waterBox) {
+    const bottom = -1;
+    const visible = uniforms.uMode.value < 0.5 && v > 0.05;
+    waterBox.visible = visible;
+    waterBox.scale.y = Math.max(v - bottom, 0.01);
+    waterBox.position.y = (v + bottom) / 2;
+  }
+  updateBars();
+}
+let levelTween = null;
+function animateLevel(to) {
+  levelTween?.kill();
+  if (reduceMotion) { levelInput.value = to; setLevel(to); return; }
+  const o = { v: uniforms.uWater.value };
+  levelTween = gsap.to(o, {
+    v: to, duration: 1.2, ease: 'power2.inOut',
+    onUpdate: () => { levelInput.value = o.v; setLevel(o.v); },
+  });
+}
+levelInput.addEventListener('input', () => { levelTween?.kill(); setLevel(Number(levelInput.value)); });
+
+panel.querySelectorAll('[data-mode]').forEach((btn) => btn.addEventListener('click', () => {
+  const mode = btn.dataset.mode;
+  panel.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  panel.setAttribute('hidden-mode', mode);
+  uniforms.uMode.value = mode === 'plateau' ? 1 : 0;
+  setLevel(uniforms.uWater.value);
+}));
+
+// スライドごとの水面(まとめのスライドでは想定の水面を見せる)
+function applySlideWater(slide) {
+  if (!slide || !cityMesh) return;
+  if (slide.hasAttribute('data-flood')) {
+    uniforms.uMode.value = panel.getAttribute('hidden-mode') === 'plateau' ? 1 : 0;
+    setLevel(Number(levelInput.value));
+  } else {
+    // 浸水スライドの外では、色分けせず、決めた水面(なければ 0)を見せる
+    uniforms.uMode.value = 0;
+    setLevel(slide.dataset.water ? tideSurface : 0);
+  }
+}
+
+/* ================= 建物のツールチップ ================= */
+const tip = document.getElementById('tip');
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const fmt = (v, unit = 'm') => (v == null ? '—' : `${(Math.round(v * 100) / 100).toFixed(v < 10 ? 2 : 1)}${unit}`);
+canvas.addEventListener('pointermove', (e) => {
+  if (!cityMesh || !controls.enabled || e.buttons) { hideTip(); return; }
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObject(cityMesh, false)[0];
+  if (!hit) { hideTip(); return; }
+  const id = cityMesh.geometry.attributes.aInfo.getX(hit.face.a);
+  const b = info[id];
+  uniforms.uHover.value = id;
+  const title = b.name || b.addr?.replace('東京都江戸川区', '') || '建物';
+  const level = uniforms.uWater.value;
+  const now = slides[current].hasAttribute('data-flood') && uniforms.uMode.value < 0.5 && level > b.z0
+    ? `<br>いまの水面だと <b class="water">${fmt(level - b.z0)}</b> 浸かる` : '';
+  tip.innerHTML = `<b>${title}</b><br>
+    <span class="dim">高さ</span> ${fmt(b.h)}${b.floors ? ` ・ ${b.floors}階` : ''}<br>
+    <span class="dim">足もとの標高</span> T.P. ${fmt(b.z0)}<br>
+    <span class="dim">高潮の想定浸水深</span> ${fmt(b.tide)}<br>
+    <span class="dim">洪水の想定浸水深</span> ${fmt(b.river)}${now}`;
+  // 縮小しているので、マウスの位置を 1920×1080 の座標に戻す
+  const dr = deck.getBoundingClientRect();
+  let x = (e.clientX - dr.left) / scale + 24;
+  let y = (e.clientY - dr.top) / scale + 24;
+  if (x > 1920 - 380) x -= 420;
+  if (y > 1080 - 240) y -= 260;
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+  tip.classList.add('show');
+});
+canvas.addEventListener('pointerleave', hideTip);
+function hideTip() {
+  tip.classList.remove('show');
+  uniforms.uHover.value = -1;
+}
+
+/* ================= ページ送り ================= */
+// 文字の列と重ならないよう、絵の中心を右へずらす(カメラの位置は変えない)
+const view = { shift: 0 };
+const vec = (s) => new THREE.Vector3(...s.split(',').map(Number));
+const DURATION = reduceMotion ? 0 : 1.6;
+let spin = 0;
+
+function show(i, instant = false) {
+  const next = Math.max(0, Math.min(slides.length - 1, i));
+  if (next === current) return;
+  const prev = slides[current];
+  current = next;
+  const slide = slides[current];
+  const d = instant ? 0 : DURATION;
+  const interactive = slide.hasAttribute('data-interactive');
+  hideTip();
+
+  if (prev) {
+    prev.classList.remove('active');
+    gsap.set(prev.children, { opacity: 0 });
+  }
+  slide.classList.add('active');
+
+  // 触れるスライドに着いたら操作を有効にする(カメラが着いてから)
+  controls.enabled = false;
+  deck.classList.toggle('interactive', interactive);
+  canvas.style.pointerEvents = interactive ? 'auto' : 'none';
+  applySlideWater(slide);
+
+  const shift = Number(slide.dataset.shift || 0);
+  const cam = vec(slide.dataset.cam);
+  const look = vec(slide.dataset.look);
+  const arrive = () => {
+    if (!interactive) return;
+    controls.target.copy(lookTarget);
+    controls.enabled = true;
+  };
+  spin = slide.dataset.enter === 'spin' && !reduceMotion ? 0.0015 : 0;
+  if (d === 0) {
+    // 動きを減らす設定・最初の表示:終わりの状態を直接描く
+    gsap.killTweensOf([camera.position, lookTarget, holder.rotation]);
+    camera.position.copy(cam);
+    lookTarget.copy(look);
+    holder.rotation.y = 0;
+    view.shift = shift;
+    gsap.set(slide.children, { opacity: 1, y: 0 });
+    arrive();
+  } else {
+    gsap.to(camera.position, { x: cam.x, y: cam.y, z: cam.z, duration: d, ease: 'power3.inOut', overwrite: true });
+    gsap.to(lookTarget, { x: look.x, y: look.y, z: look.z, duration: d, ease: 'power3.inOut', overwrite: true, onComplete: arrive });
+    gsap.to(holder.rotation, { y: 0, duration: d, ease: 'power2.inOut', overwrite: true });
+    gsap.to(view, { shift, duration: d, ease: 'power3.inOut', overwrite: true });
+    gsap.fromTo(slide.children,
+      { opacity: 0, y: 30 },
+      { opacity: 1, y: 0, duration: d * 0.4, delay: d * 0.55, stagger: 0.08, ease: 'power2.out', overwrite: true });
+  }
+
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+
+addEventListener('keydown', (e) => {
+  // スライダーやボタンにフォーカスがあるときは、矢印キーをその部品に任せる
+  if (e.target.closest?.('input, button')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  touchX = e.touches.length === 1 && !e.target.closest('.panel, #nav') ? e.touches[0].clientX : null;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (controls.enabled) return;   // 触れるスライドでは1本指は街を回す
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+});
+deck.addEventListener('click', (e) => {
+  if (e.target.closest('.panel, #nav, a')) return;
+  if (slides[current].hasAttribute('data-interactive')) return;
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+document.querySelectorAll('#nav [data-go]').forEach((b) =>
+  b.addEventListener('click', () => show(current + Number(b.dataset.go))));
+
+show((parseInt(location.hash.slice(1), 10) || 1) - 1, true);
+addEventListener('hashchange', () => show((parseInt(location.hash.slice(1), 10) || 1) - 1));
+
+/* ================= 描画ループ ================= */
+renderer.setAnimationLoop(() => {
+  holder.rotation.y += spin;
+  camera.setViewOffset(1920, 1080, -view.shift, 0, 1920, 1080);
+  if (controls.enabled) controls.update();
+  else camera.lookAt(lookTarget);
+  renderer.render(scene, camera);
+  updateTags();
+});
+</script>
+</body>
+</html>

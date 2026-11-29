@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09 sankey — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm",
+  "d3-sankey": "https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/+esm"
+} }
+</script>
+<style>
+  :root {
+    /* 配色は 04 と同じ、dataviz の検証済みパレット(暗い背景用) */
+    --surface: #1a1a19;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --muted: #8f8e86;
+    --grid: #33332f;
+    --neutral: #6b6a63;    /* 地域の帯(色で区別しない。名前は直接書く) */
+    --series-1: #3987e5;   /* 空調・冷凍機 */
+    --series-2: #d95926;   /* 化学 */
+    --series-3: #199e70;   /* その他の事業 */
+    --accent: #ffb454;     /* 営業利益 */
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--text); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 80px 140px 70px;
+    display: flex; flex-direction: column;
+    opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility .5s;
+  }
+  .slide.active { opacity: 1; visibility: visible; }
+  .slide.center { justify-content: center; }
+  .slide h1 { font-size: 112px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; }
+  .slide h2 { font-size: 60px; font-weight: 700; line-height: 1.25; margin-bottom: 10px; }
+  .slide .lead { font-size: 30px; line-height: 1.6; color: var(--text-2); margin-bottom: 20px; }
+  .slide p { font-size: 40px; line-height: 1.7; color: var(--text-2); }
+  .accent { color: var(--accent); }
+  .label { font-size: 26px; letter-spacing: .2em; color: var(--accent); margin-bottom: 14px; }
+  .note { font-size: 20px; line-height: 1.6; color: var(--muted); }
+  .source { margin-top: 12px; }
+
+  .controls { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+  .btn {
+    font: inherit; font-size: 26px; color: var(--text);
+    background: transparent; border: 2px solid #4a4a45; border-radius: 999px;
+    padding: 8px 28px; cursor: pointer;
+  }
+  .btn[aria-pressed="true"] { background: #2b2b28; border-color: var(--text-2); }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  .row { display: flex; gap: 48px; flex: 1; min-height: 0; }
+  .chart { flex: 1; min-width: 0; position: relative; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+  /* サンキー図 */
+  .link { fill: none; transition: stroke-opacity .2s; }
+  .node rect { shape-rendering: crispEdges; }
+  .node { cursor: pointer; outline: none; }
+  .node:focus-visible rect:not(.hit) { stroke: var(--accent); stroke-width: 3; }
+  .node.selected rect:not(.hit) { stroke: var(--text); stroke-width: 3; }
+  .nlabel { font-size: 22px; fill: var(--text-2); pointer-events: none;
+            paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-linejoin: round; }
+  .nlabel.clickable { pointer-events: auto; }
+  .nlabel .name { font-size: 26px; font-weight: 700; fill: var(--text); }
+  .node rect.hit { shape-rendering: auto; }
+
+  /* 右の説明欄 */
+  .side { width: 360px; display: flex; flex-direction: column; gap: 22px; justify-content: center; }
+  .side .title { font-size: 30px; font-weight: 700; }
+  .side .hint { font-size: 22px; color: var(--muted); line-height: 1.5; }
+  .tile { border-top: 2px solid var(--grid); padding-top: 12px; }
+  .tile .k { font-size: 22px; color: var(--muted); }
+  .tile .v { font-size: 54px; font-weight: 700; line-height: 1.2; }
+  .tile .v small { font-size: 26px; font-weight: 400; color: var(--text-2); margin-left: 6px; }
+  .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 4px; margin-right: 10px; vertical-align: -1px; }
+
+  /* ツールチップ */
+  #tip {
+    position: absolute; pointer-events: none; z-index: 10;
+    background: #2b2b28; border: 1px solid #4a4a45; border-radius: 12px;
+    padding: 14px 20px; font-size: 24px; line-height: 1.5; color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    opacity: 0; transition: opacity .12s; white-space: nowrap;
+  }
+  #tip b { font-size: 30px; }
+  #tip .k { color: var(--muted); }
+
+  /* 表で見る */
+  table.data { border-collapse: collapse; font-size: 24px; }
+  table.data th, table.data td { padding: 6px 22px; text-align: right; border-bottom: 1px solid var(--grid); }
+  table.data th { color: var(--muted); font-weight: 400; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data tr.sub td { color: var(--muted); }
+  .table-wrap { display: none; overflow: auto; gap: 60px; align-items: flex-start; }
+  .show-table .table-wrap { display: flex; }
+  .show-table .chart, .show-table .side { display: none; }
+
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .4s ease; }
+  #page { position: absolute; right: 60px; bottom: 26px; font-size: 24px; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) { .slide, .link, #tip { transition: none; } }
+</style>
+</head>
+<body>
+<div id="deck">
+
+  <section class="slide center">
+    <div class="label">PRACTICE 09</div>
+    <h1>売上の<span class="accent">流れ</span>を<br>帯の太さで見る</h1>
+    <p>サンキー図(d3-sankey)で、ダイキン工業の売上が<br>どこから来て、どこへ行くかをたどります。</p>
+    <div class="note" style="margin-top:40px">数字の出典: ダイキン工業 2026年3月期 決算短信(【企業分析】ダイキン工業_総合調査報告書 2026-11-15 追補版より)。</div>
+  </section>
+
+  <!-- 1. 地域 → 連結売上 → 事業 → 営業利益/費用 -->
+  <section class="slide" id="s-flow">
+    <div class="label">FLOW</div>
+    <h2>5兆円の売上のうち、利益として残るのは?</h2>
+    <div class="lead">帯にカーソルを合わせると金額が出ます。事業や地域をクリックすると、右に内訳が出ます。</div>
+    <div class="controls interactive">
+      <button class="btn" data-replay>流れをもう一度</button>
+      <button class="btn" data-table aria-pressed="false">表で見る</button>
+    </div>
+    <div class="row">
+      <div class="chart interactive" id="flow"></div>
+      <div class="side" id="flow-side" aria-live="polite"></div>
+      <div class="table-wrap" id="flow-table"></div>
+    </div>
+    <div class="note source">出典: ダイキン工業 2026年3月期 決算短信(連結、日本基準。報告書経由)。億円未満は四捨五入。<br>
+      地域と事業は「連結売上」でつないだだけ(地域ごとの事業の内訳は報告書にない)。費用は売上−営業利益の計算値。営業利益はセグメント合計で、連結との差1,400万円は調整。</div>
+  </section>
+
+  <!-- 2. 年度を切り替える -->
+  <section class="slide" id="s-year">
+    <div class="label">SWITCH</div>
+    <h2>1年で、どの地域の帯が太くなった?</h2>
+    <div class="lead">年度を切り替えると、帯の太さが変わります。ノードの左の細い線は、もう一方の年度の太さです。</div>
+    <div class="controls interactive">
+      <button class="btn" data-year="fy25" aria-pressed="false">2025年3月期</button>
+      <button class="btn" data-year="fy26" aria-pressed="true">2026年3月期</button>
+      <button class="btn" data-table aria-pressed="false">表で見る</button>
+    </div>
+    <div class="row">
+      <div class="chart interactive" id="year"></div>
+      <div class="side" id="year-side" aria-live="polite"></div>
+      <div class="table-wrap" id="year-table"></div>
+    </div>
+    <div class="note source">出典: ダイキン工業 2026年3月期 決算短信の地域別売上(連結。報告書経由)。前期比と増減額は報告書の金額から計算。億円未満は四捨五入。<br>
+      地域の金額の合計は、連結売上と端数で数百万円ずれる。地域区分は決算短信のもので、決算説明資料の区分(米州など)とは違う可能性がある。</div>
+  </section>
+
+  <div id="tip" role="status"></div>
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as d3 from 'd3';
+import { sankey, sankeyLinkHorizontal } from 'd3-sankey';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = 0;
+let scale = 1;
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ================= データ(単位: 百万円。すべて報告書の決算短信の値) ================= */
+const CONSOLIDATED = { fy26: 5015036, fy25: 4752335, op26: 414991 };
+// 地域(決算短信の地域別売上)。share・yoy は報告書の分析値
+const REGIONS = [
+  { id: 'us', name: '米国', fy26: 1786513, fy25: 1636043, share: '35.6%', yoy: '+9.2%' },
+  { id: 'eu', name: '欧州', fy26: 857796, fy25: 780118, share: '17.1%', yoy: '+10.0%' },
+  { id: 'jp', name: '日本', fy26: 809636, fy25: 785044, share: '16.1%', yoy: '+3.1%' },
+  { id: 'asia', name: 'アジア・オセアニア', fy26: 711228, fy25: 723433, share: '14.2%', yoy: '−1.7%' },
+  { id: 'cn', name: '中国', fy26: 471917, fy25: 494226, share: '9.4%', yoy: '−4.5%' },
+  { id: 'other', name: 'その他の地域', fy26: 377943, fy25: 333469, share: '7.5%', yoy: '+13.3%' },
+];
+// 事業セグメント(2026年3月期)。前期の金額は報告書にないので使わない
+const SEGMENTS = [
+  { id: 'hvac', name: '空調・冷凍機', sales: 4621131, op: 376991, share: '92.1%', margin: '8.2%', yoy: '+5.4%', opYoy: '+7.4%', color: '--series-1' },
+  { id: 'chem', name: '化学', sales: 281469, op: 33089, share: '5.6%', margin: '11.8%', yoy: '+7.0%', opYoy: '−28.3%', color: '--series-2' },
+  { id: 'misc', name: 'その他の事業', sub: '油機・特機・電子システム', sales: 112435, op: 4925, share: '2.2%', margin: '4.4%', yoy: '+7.3%', opYoy: '+8.4%', color: '--series-3' },
+];
+
+// 百万円 → 「1兆7,865億円」
+function oku(v) {
+  const o = Math.round(v / 100);
+  if (o >= 10000) {
+    const cho = Math.floor(o / 10000), rest = o % 10000;
+    return rest ? `${cho}兆${rest.toLocaleString('ja-JP')}億円` : `${cho}兆円`;
+  }
+  return `${o.toLocaleString('ja-JP')}億円`;
+}
+const signedOku = (v) => (v >= 0 ? '+' : '−') + oku(Math.abs(v));
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= ツールチップ ================= */
+const tip = document.getElementById('tip');
+function showTip(event, html) {
+  const r = deck.getBoundingClientRect();
+  const x = (event.clientX - r.left) / scale;
+  const y = (event.clientY - r.top) / scale;
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = `${Math.min(x + 24, 1920 - w - 24)}px`;
+  tip.style.top = `${Math.max(24, y - h - 20)}px`;
+}
+const hideTip = () => { tip.style.opacity = 0; };
+
+/* 「表で見る」の切り替え(両方のスライドで共通) */
+document.querySelectorAll('[data-table]').forEach((btn) => btn.addEventListener('click', () => {
+  const on = btn.closest('.slide').classList.toggle('show-table');
+  btn.setAttribute('aria-pressed', on);
+  btn.textContent = on ? '図で見る' : '表で見る';
+  hideTip();
+}));
+
+/* ================= 1. 流れのサンキー図 ================= */
+const flow = (() => {
+  const W = 1300, H = 660;
+  const nodes = [
+    ...REGIONS.map((r) => ({ id: r.id, kind: 'region', d: r })),
+    { id: 'hub', kind: 'hub' },
+    ...SEGMENTS.map((s) => ({ id: s.id, kind: 'segment', d: s })),
+    { id: 'op', kind: 'op' },
+    { id: 'cost', kind: 'cost' },
+  ];
+  const links = [
+    ...REGIONS.map((r) => ({ source: r.id, target: 'hub', value: r.fy26 })),
+    ...SEGMENTS.map((s) => ({ source: 'hub', target: s.id, value: s.sales })),
+    ...SEGMENTS.map((s) => ({ source: s.id, target: 'op', value: s.op })),
+    ...SEGMENTS.map((s) => ({ source: s.id, target: 'cost', value: s.sales - s.op })),
+  ];
+  const graph = sankey().nodeId((d) => d.id).nodeWidth(20).nodePadding(44)
+    .nodeSort(null)   // 並びは配列の順(大きい順)のまま
+    .extent([[230, 60], [W - 230, H - 44]])({ nodes, links });
+
+  const opTotal = d3.sum(SEGMENTS, (s) => s.op);
+  const segColor = (id) => css(SEGMENTS.find((s) => s.id === id).color);
+  const nodeColor = (n) => ({
+    region: css('--neutral'), hub: css('--text-2'), op: css('--accent'), cost: css('--neutral'),
+  }[n.kind] ?? segColor(n.id));
+  // 帯の色は「意味」で付ける: 地域=灰、事業へ=事業の色、利益=アクセント、費用=事業の色を薄く
+  const linkColor = (l) => {
+    if (l.target.id === 'hub') return css('--neutral');
+    if (l.target.id === 'op') return css('--accent');
+    return segColor(l.target.kind === 'segment' ? l.target.id : l.source.id);
+  };
+  const baseOpacity = (l) => (l.target.id === 'cost' ? 0.28 : 0.55);
+
+  const svg = d3.select('#flow').append('svg').attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img')
+    .attr('aria-label', 'ダイキン工業 2026年3月期の売上の流れ。地域別の売上が連結売上5兆150億円に集まり、事業別に分かれ、営業利益4,150億円と費用に分かれるサンキー図');
+
+  // 空いているところをクリックしたら選択を外す
+  svg.append('rect').attr('width', W).attr('height', H).attr('fill', 'transparent')
+    .on('click', () => select(null));
+
+  // 流れ込むアニメーション用の切り抜き(左から右へ広げる)
+  const clipRect = svg.append('clipPath').attr('id', 'flow-clip').append('rect')
+    .attr('x', 0).attr('y', 0).attr('height', H).attr('width', W);
+  const linkSel = svg.append('g').attr('clip-path', 'url(#flow-clip)')
+    .selectAll('path').data(graph.links).join('path')
+    .attr('class', 'link')
+    .attr('d', sankeyLinkHorizontal())
+    .attr('stroke', linkColor)
+    .attr('stroke-width', (l) => Math.max(1.5, l.width))
+    .attr('stroke-opacity', baseOpacity);
+
+  const linkTip = (l) => {
+    const s = l.source, t = l.target;
+    if (t.id === 'hub') return `<span class="k">${s.d.name} → 連結売上</span><br><b>${oku(l.value)}</b><br><span class="k">構成比 ${s.d.share}</span>`;
+    if (s.id === 'hub') return `<span class="k">連結売上 → ${t.d.name}</span><br><b>${oku(l.value)}</b><br><span class="k">構成比 ${t.d.share}</span>`;
+    if (t.id === 'op') return `<span class="k">${s.d.name} → 営業利益</span><br><b>${oku(l.value)}</b><br><span class="k">営業利益率 ${s.d.margin}</span>`;
+    return `<span class="k">${s.d.name} → 費用(売上−営業利益)</span><br><b>${oku(l.value)}</b>`;
+  };
+  linkSel
+    .on('pointerenter pointermove', (e, l) => { highlight([l]); showTip(e, linkTip(l)); })
+    .on('pointerleave', () => { highlight(null); hideTip(); })
+    .on('click', (e, l) => { e.stopPropagation(); showTip(e, linkTip(l)); });   // タッチでも金額を出す
+
+  const nodeSel = svg.append('g').selectAll('g').data(graph.nodes).join('g')
+    .attr('class', 'node')
+    .attr('data-node', '')
+    .attr('tabindex', (n) => (n.kind === 'region' || n.kind === 'segment' ? 0 : null))
+    .attr('role', (n) => (n.kind === 'region' || n.kind === 'segment' ? 'button' : null))
+    .attr('aria-label', (n) => n.d && `${n.d.name}の内訳を見る`);
+  nodeSel.append('rect')
+    .attr('x', (n) => n.x0).attr('y', (n) => n.y0)
+    .attr('width', (n) => n.x1 - n.x0).attr('height', (n) => Math.max(2, n.y1 - n.y0))
+    .attr('rx', 3)
+    .attr('fill', nodeColor);
+  // ノードは細いので、当たり判定は左右と上下に広げる(ラベルもクリックできる)
+  nodeSel.append('rect').attr('class', 'hit')
+    .attr('x', (n) => n.x0 - 14).attr('width', (n) => n.x1 - n.x0 + 28)
+    .attr('y', (n) => Math.min(n.y0 - 6, (n.y0 + n.y1) / 2 - 16))
+    .attr('height', (n) => Math.max(n.y1 - n.y0 + 12, 32))
+    .attr('fill', 'transparent');
+
+  // ラベル: 地域は左、利益・費用は右、連結売上と事業はノードの上
+  const label = nodeSel.append('text').attr('class', 'nlabel')
+    .classed('clickable', (n) => n.kind === 'region' || n.kind === 'segment');
+  label.each(function (n) {
+    const t = d3.select(this);
+    let name, value, x, y, anchor;
+    const mid = (n.y0 + n.y1) / 2;
+    if (n.kind === 'region') { name = n.d.name; value = oku(n.value); x = n.x0 - 14; y = mid - 4; anchor = 'end'; }
+    else if (n.kind === 'op') { name = '営業利益'; value = `${oku(n.value)}(8.3%)`; x = n.x1 + 14; y = mid - 4; anchor = 'start'; }
+    else if (n.kind === 'cost') { name = '費用'; value = oku(n.value); x = n.x1 + 14; y = mid - 4; anchor = 'start'; }
+    else if (n.kind === 'hub') { name = '連結売上'; value = oku(CONSOLIDATED.fy26); x = (n.x0 + n.x1) / 2; y = n.y0 - 38; anchor = 'middle'; }
+    // その他の事業は細く化学のすぐ下なので、ラベルはノードの下に出す
+    else { name = n.d.name; value = oku(n.value); x = (n.x0 + n.x1) / 2; y = n.id === 'misc' ? n.y1 + 28 : n.y0 - 38; anchor = 'middle'; }
+    t.attr('text-anchor', anchor);
+    t.append('tspan').attr('class', 'name').attr('x', x).attr('y', y).text(name);
+    t.append('tspan').attr('x', x).attr('dy', 28).text(value);
+    if (n.kind === 'cost') t.append('tspan').attr('x', x).attr('dy', 26).style('font-size', '20px').style('fill', css('--muted')).text('(売上−営業利益)');
+  });
+  // 右端の利益ラベルが帯の上に重ならないよう、少し左寄せの位置を調整済み(extent の右余白 260)
+
+  const connected = (n) => graph.links.filter((l) => l.source === n || l.target === n);
+  nodeSel
+    .on('pointerenter', (e, n) => highlight(connected(n)))
+    .on('pointerleave', () => highlight(selected ? connected(selected) : null))
+    .on('click', (e, n) => { e.stopPropagation(); select(n.kind === 'region' || n.kind === 'segment' ? n : null); })
+    .on('keydown', (e, n) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n); }
+    });
+
+  // ホバー中の帯だけ濃く、ほかは薄く
+  function highlight(list) {
+    if (!list) { linkSel.attr('stroke-opacity', baseOpacity); return; }
+    const on = new Set(list);
+    linkSel.attr('stroke-opacity', (l) => (on.has(l) ? 0.9 : 0.08));
+  }
+
+  /* 右の説明欄 */
+  const side = document.getElementById('flow-side');
+  let selected = null;
+  const sw = (c) => `<span class="swatch" style="background:${c}"></span>`;
+  function renderSide() {
+    const n = selected;
+    if (!n) {
+      side.innerHTML = `
+        <div class="title">2026年3月期(連結)</div>
+        <div class="tile"><div class="k">連結売上</div><div class="v">${oku(CONSOLIDATED.fy26)}</div></div>
+        <div class="tile"><div class="k">${sw(css('--accent'))}営業利益(売上の8.3%)</div><div class="v">${oku(CONSOLIDATED.op26)}</div></div>
+        <div class="tile"><div class="k">日本以外の売上</div><div class="v">83.9<small>%</small></div></div>
+        <div class="hint">事業や地域をクリックすると、ここに内訳が出ます。</div>`;
+    } else if (n.kind === 'segment') {
+      const s = n.d;
+      side.innerHTML = `
+        <div class="title">${sw(css(s.color))}${s.name}</div>
+        ${s.sub ? `<div class="hint">${s.sub}</div>` : ''}
+        <div class="tile"><div class="k">売上(構成比 ${s.share})</div><div class="v">${oku(s.sales)}</div></div>
+        <div class="tile"><div class="k">営業利益(利益率 ${s.margin})</div><div class="v">${oku(s.op)}</div></div>
+        <div class="tile"><div class="k">前期比</div><div class="v">${s.yoy}<small>売上</small> ${s.opYoy}<small>利益</small></div></div>
+        <div class="hint">もう一度クリックか、空いているところのクリックで戻ります。</div>`;
+    } else {
+      const r = n.d;
+      side.innerHTML = `
+        <div class="title">${r.name}</div>
+        <div class="tile"><div class="k">売上(構成比 ${r.share})</div><div class="v">${oku(r.fy26)}</div></div>
+        <div class="tile"><div class="k">前期比</div><div class="v">${r.yoy}</div></div>
+        <div class="tile"><div class="k">前期(2025年3月期)</div><div class="v">${oku(r.fy25)}</div></div>
+        <div class="hint">地域ごとの事業の内訳と利益は、報告書にないため出していません。</div>`;
+    }
+  }
+  function select(n) {
+    selected = n && selected !== n ? n : null;
+    nodeSel.classed('selected', (d) => d === selected);
+    highlight(selected ? connected(selected) : null);
+    renderSide();
+  }
+  renderSide();
+
+  /* 表で見る */
+  document.getElementById('flow-table').innerHTML = `
+    <table class="data"><tr><th>地域</th><th>売上</th><th>構成比</th></tr>
+      ${REGIONS.map((r) => `<tr><td>${r.name}</td><td>${oku(r.fy26)}</td><td>${r.share}</td></tr>`).join('')}
+      <tr><td>連結売上</td><td>${oku(CONSOLIDATED.fy26)}</td><td>100%</td></tr></table>
+    <table class="data"><tr><th>事業</th><th>売上</th><th>営業利益</th><th>利益率</th></tr>
+      ${SEGMENTS.map((s) => `<tr><td>${s.name}</td><td>${oku(s.sales)}</td><td>${oku(s.op)}</td><td>${s.margin}</td></tr>`).join('')}
+      <tr><td>合計</td><td>${oku(d3.sum(SEGMENTS, (s) => s.sales))}</td><td>${oku(opTotal)}</td><td></td></tr>
+      <tr class="sub"><td>連結(調整後)</td><td>${oku(CONSOLIDATED.fy26)}</td><td>${oku(CONSOLIDATED.op26)}</td><td>8.3%</td></tr></table>`;
+
+  /* 帯が左から右へ流れ込むアニメーション
+     太い帯を stroke-dasharray で伸ばすと先端が斜めに切れるので、切り抜きの幅を広げる */
+  const WIPE = 2200;
+  const startX = d3.min(graph.nodes, (n) => n.x1);   // 地域のノードの右端から始める
+  const endX = d3.max(graph.nodes, (n) => n.x1);
+  const reach = (x) => ((x - startX) / (endX - startX)) * WIPE;   // 切り抜きがその x に届く時刻
+  function finish() {   // 終わりの状態を直接描く(動きを減らす設定・印刷用)
+    svg.selectAll('*').interrupt();
+    clipRect.interrupt().attr('width', W);
+    nodeSel.attr('opacity', 1);
+  }
+  function play() {
+    if (reduceMotion) { finish(); return; }
+    finish();
+    clipRect.attr('width', startX)
+      .transition().duration(WIPE).ease(d3.easeLinear).attr('width', endX)
+      .on('end', () => clipRect.attr('width', W));
+    nodeSel.filter((n) => n.depth > 0).attr('opacity', 0)
+      .transition().delay((n) => Math.max(0, reach(n.x0) - 120)).duration(300).attr('opacity', 1);
+  }
+  document.querySelector('#s-flow [data-replay]').addEventListener('click', play);
+  return { play, finish, reset: () => select(null) };
+})();
+
+/* ================= 2. 年度を切り替えるサンキー図 ================= */
+const year = (() => {
+  const W = 1300, TOP = 30, H26 = 640, PAD = 24, X0 = 300, X1 = W - 300;
+  const total = (k) => d3.sum(REGIONS, (r) => r[k]);
+  // 2つの年度で縮尺(1百万円あたりの高さ)をそろえる。
+  // d3-sankey は高さいっぱいに広げるので、前期は高さを売上に比例して縮める
+  const ky = (H26 - TOP - PAD * (REGIONS.length - 1)) / total('fy26');
+  const heightFor = (k) => TOP + ky * total(k) + PAD * (REGIONS.length - 1);
+
+  function layout(k) {
+    return sankey().nodeId((d) => d.id).nodeWidth(20).nodePadding(PAD).nodeSort(null)
+      .extent([[X0, TOP], [X1, heightFor(k)]])({
+        nodes: [...REGIONS.map((r) => ({ id: r.id, d: r })), { id: 'hub' }],
+        links: REGIONS.map((r) => ({ source: r.id, target: 'hub', value: r[k] })),
+      });
+  }
+  const layouts = { fy25: layout('fy25'), fy26: layout('fy26') };
+
+  const svg = d3.select('#year').append('svg').attr('viewBox', `0 0 ${W} ${H26 + 10}`)
+    .attr('role', 'img')
+    .attr('aria-label', 'ダイキン工業の地域別売上を、2025年3月期と2026年3月期で切り替えて比べるサンキー図');
+
+  const g = layouts.fy26;
+  const linkSel = svg.append('g').selectAll('path').data(g.links, (l) => l.source.id).join('path')
+    .attr('class', 'link').attr('stroke', css('--neutral')).attr('stroke-opacity', 0.55);
+  const nodeRect = svg.append('g').selectAll('rect').data(g.nodes, (n) => n.id).join('rect')
+    .attr('rx', 3).attr('width', 20)
+    .attr('fill', (n) => (n.id === 'hub' ? css('--text-2') : css('--neutral')));
+  // もう一方の年度の太さ(ノードの左の細い線)。5〜10%の差は帯だけでは見えにくいので並べる
+  const ghost = svg.append('g').selectAll('rect').data(REGIONS, (r) => r.id).join('rect')
+    .attr('x', X0 - 12).attr('width', 5).attr('rx', 2).attr('fill', css('--text-2'));
+  const regionLabel = svg.append('g').selectAll('text').data(REGIONS, (r) => r.id).join('text')
+    .attr('class', 'nlabel').attr('text-anchor', 'end').attr('x', X0 - 26);
+  regionLabel.append('tspan').attr('class', 'name').attr('x', X0 - 26);
+  regionLabel.append('tspan').attr('class', 'val').attr('x', X0 - 26).attr('dy', 28);
+  const hubLabel = svg.append('text').attr('class', 'nlabel').attr('x', X1 + 34);
+  hubLabel.append('tspan').attr('class', 'name').attr('x', X1 + 34).text('連結売上');
+  hubLabel.append('tspan').attr('class', 'val').attr('x', X1 + 34).attr('dy', 34).style('font-size', '34px').style('fill', css('--text'));
+  hubLabel.append('tspan').attr('class', 'yoy').attr('x', X1 + 34).attr('dy', 34);
+
+  let yearKey = 'fy26';
+  const tipFor = (r) => `<span class="k">${r.name}</span><br><b>${oku(r[yearKey])}</b><br>`
+    + `<span class="k">2025年3月期 ${oku(r.fy25)} → 2026年3月期 ${oku(r.fy26)}(${r.yoy})</span>`;
+  linkSel
+    .on('pointerenter pointermove', (e, l) => {
+      linkSel.attr('stroke-opacity', (o) => (o.source.id === l.source.id ? 0.9 : 0.12));
+      showTip(e, tipFor(REGIONS.find((r) => r.id === l.source.id)));
+    })
+    .on('pointerleave', () => { linkSel.attr('stroke-opacity', 0.55); hideTip(); })
+    .on('click', (e, l) => showTip(e, tipFor(REGIONS.find((r) => r.id === l.source.id))));
+
+  const side = document.getElementById('year-side');
+  const best = REGIONS.reduce((a, b) => (b.fy26 - b.fy25 > a.fy26 - a.fy25 ? b : a));
+  function renderSide() {
+    const is26 = yearKey === 'fy26';
+    side.innerHTML = `
+      <div class="title">${is26 ? '2026年3月期' : '2025年3月期'}</div>
+      <div class="tile"><div class="k">連結売上</div><div class="v">${oku(CONSOLIDATED[yearKey])}</div></div>
+      ${is26 ? `
+      <div class="tile"><div class="k">前期比</div><div class="v">+5.5<small>%</small></div></div>
+      <div class="tile"><div class="k">いちばん増えた地域</div><div class="v">${best.name}<small>${signedOku(best.fy26 - best.fy25)}</small></div></div>
+      <div class="hint">アジア・オセアニアと中国は前期より細くなりました。</div>`
+    : '<div class="hint">「2026年3月期」に切り替えて、どの帯が太くなるか見てください。</div>'}`;
+  }
+
+  function draw(k, animate) {
+    yearKey = k;
+    const L = layouts[k];
+    const t = animate && !reduceMotion ? svg.transition().duration(900).ease(d3.easeCubicInOut) : null;
+    const tr = (sel) => (t ? sel.transition(t) : sel);
+    const linkById = new Map(L.links.map((l) => [l.source.id, l]));
+    const nodeById = new Map(L.nodes.map((n) => [n.id, n]));
+    tr(linkSel).attr('d', (l) => sankeyLinkHorizontal()(linkById.get(l.source.id)))
+      .attr('stroke-width', (l) => linkById.get(l.source.id).width);
+    tr(nodeRect).attr('x', (n) => nodeById.get(n.id).x0).attr('y', (n) => nodeById.get(n.id).y0)
+      .attr('height', (n) => nodeById.get(n.id).y1 - nodeById.get(n.id).y0);
+    const other = k === 'fy26' ? 'fy25' : 'fy26';
+    tr(ghost).attr('y', (r) => nodeById.get(r.id).y0).attr('height', (r) => ky * r[other]);
+    tr(regionLabel).attr('transform', (r) => {
+      const n = nodeById.get(r.id);
+      return `translate(0,${(n.y0 + n.y1) / 2 - 6})`;
+    });
+    regionLabel.select('.name').text((r) => r.name);
+    regionLabel.select('.val').text((r) => (k === 'fy26' ? `${oku(r.fy26)}(${r.yoy})` : oku(r.fy25)));
+    const hub = nodeById.get('hub');
+    tr(hubLabel).attr('transform', `translate(0,${(hub.y0 + hub.y1) / 2 - 30})`);
+    hubLabel.select('.val').text(oku(CONSOLIDATED[k]));
+    hubLabel.select('.yoy').text(k === 'fy26' ? '前期比 +5.5%' : '');
+    renderSide();
+  }
+  draw('fy26', false);
+
+  document.querySelectorAll('#s-year [data-year]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('#s-year [data-year]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+    draw(b.dataset.year, true);
+  }));
+
+  document.getElementById('year-table').innerHTML = `
+    <table class="data"><tr><th>地域</th><th>2025年3月期</th><th>2026年3月期</th><th>増減</th><th>前期比</th></tr>
+      ${REGIONS.map((r) => `<tr><td>${r.name}</td><td>${oku(r.fy25)}</td><td>${oku(r.fy26)}</td><td>${signedOku(r.fy26 - r.fy25)}</td><td>${r.yoy}</td></tr>`).join('')}
+      <tr><td>連結売上</td><td>${oku(CONSOLIDATED.fy25)}</td><td>${oku(CONSOLIDATED.fy26)}</td><td>${signedOku(CONSOLIDATED.fy26 - CONSOLIDATED.fy25)}</td><td>+5.5%</td></tr></table>`;
+
+  return { finish: () => svg.selectAll('*').interrupt() && draw(yearKey, false) };
+})();
+
+/* ================= ページ送り ================= */
+function show(i) {
+  const prev = current;
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, n) => s.classList.toggle('active', n === current));
+  hideTip();
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+  if (slides[current].id === 's-flow' && prev !== current) flow.play();
+  if (slides[current].id !== 's-flow') flow.reset();
+}
+
+// 印刷では、開いていないスライドの演出も終わりの状態にする
+addEventListener('beforeprint', () => { flow.finish(); year.finish(); });
+
+addEventListener('keydown', (e) => {
+  // ボタンやノードにフォーカスがあるときは、ページ送りにしない
+  if (e.target.closest && e.target.closest('input, button, [data-node]')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+
+// 図の上の操作は、ページ送りにしない
+const onInteractive = (el) => el && el.closest && el.closest('.interactive');
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  touchX = onInteractive(e.target) ? null : e.touches[0].clientX;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => {
+  if (onInteractive(e.target)) return;
+  hideTip();
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+// 図の上でツールチップ以外をタップしたら消す
+document.querySelectorAll('.chart').forEach((c) => c.addEventListener('click', (e) => {
+  if (!e.target.closest('.link')) hideTip();
+}));
+
+current = -1;
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+addEventListener('hashchange', () => show((parseInt(location.hash.slice(1), 10) || 1) - 1));
+</script>
+</body>
+</html>

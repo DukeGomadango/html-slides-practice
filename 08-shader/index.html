@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08 shader — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm",
+  "d3-geo": "https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/+esm",
+  "topojson-client": "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm"
+} }
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="deck">
+  <!-- WebGL のキャンバス(#gl)は main.js がここに1枚だけ入れる。文字はその上に重ねる -->
+
+  <!-- A -->
+  <section class="slide" data-gl="background">
+    <div class="copy">
+      <div class="kicker">08 シェーダー練習 ・ A フラグメントシェーダー</div>
+      <h1>ピクセルごとに<br>色を<em>計算</em>する</h1>
+      <p class="lead">この背景は、画像でも動画でもありません。1ピクセルずつ色を決める小さなプログラムが、毎フレーム描いています。</p>
+      <code class="chip">float n = fbm(p + 2.0 * q + <b>uTime</b> * 0.03);</code>
+      <p class="hint">マウスを動かすと、近くが明るくなります(マウスの位置を <code>uMouse</code> で渡している)。</p>
+      <ol class="toc">
+        <li><b>A</b> ゆらぐ背景 — フラグメント</li>
+        <li><b>B</b> データで塗る地球儀 — onBeforeCompile</li>
+        <li><b>C</b> 粒子で数字 — 頂点</li>
+        <li><b>D</b> 温度の流れ — uniform</li>
+        <li><b>E</b> ディゾルブ — 2枚の絵を混ぜる</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section class="slide" data-gl="globe">
+    <div class="stage interactive" aria-label="地球儀。ドラッグで回し、カーソルを合わせると地域の売上が出ます"></div>
+    <div class="tip" hidden></div>
+    <div class="copy">
+      <div class="kicker">B 光と影はそのまま、色だけデータで塗る</div>
+      <h2>売上の8割以上は、<br>日本の外で生まれている</h2>
+      <div class="toggle interactive" role="group" aria-label="塗り分けの指標">
+        <button data-mode="0" aria-pressed="true">構成比</button>
+        <button data-mode="1" aria-pressed="false">前期比</button>
+      </div>
+      <div class="regions interactive">
+        <button data-region="1"><span class="n">米国</span><span class="v"></span><span class="g"></span></button>
+        <button data-region="2"><span class="n">欧州</span><span class="v"></span><span class="g"></span></button>
+        <button data-region="3"><span class="n">日本</span><span class="v"></span><span class="g"></span></button>
+        <button data-region="4"><span class="n">アジア・オセアニア</span><span class="v"></span><span class="g"></span></button>
+        <button data-region="5"><span class="n">中国</span><span class="v"></span><span class="g"></span></button>
+        <div class="other"><span class="n">その他(灰色)</span><span class="v other-v"></span><span class="g"></span></div>
+      </div>
+      <div class="legend share"><span class="bar"></span><span class="l0">小さい</span><span class="l1">大きい(最大は米国)</span></div>
+      <div class="legend growth"><span class="bar"></span><span class="l0">−15%</span><span class="lm">0%</span><span class="l1">+15%</span></div>
+      <p class="hint">地域名に合わせると、その地域へ回ります。地球儀はドラッグで回せます。</p>
+      <p class="src">出典: ダイキン工業 2026年3月期 決算短信の地域別売上(構成比・前期比は金額から計算)。国の地域分けは作図のための目安。地図: Natural Earth(world-atlas)</p>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="slide" data-gl="particles">
+    <div class="figure-label"></div>
+    <div class="copy">
+      <div class="kicker">C 頂点シェーダーで粒を動かす</div>
+      <h2>9,000粒が、<br>数字に集まる</h2>
+      <p class="lead">粒ごとの「散った位置」と「数字の中の位置」は <code>attribute</code> で最初に1回だけ渡します。あとは JS から進み具合 <code>uGather</code> を 0→1 に動かすだけで、位置の計算は GPU がします。</p>
+      <code class="chip">vec3 pos = mix(aScatter, target, <b>uGather</b>);</code>
+      <div class="toggle interactive" role="group" aria-label="粒で描く数字">
+        <button data-act="a" aria-pressed="true">売上</button>
+        <button data-act="b" aria-pressed="false">日本以外の割合</button>
+        <button data-act="scatter" aria-pressed="false">散らす</button>
+      </div>
+      <p class="src">出典: ダイキン工業 2026年3月期 決算短信(売上5兆150億円、日本以外の売上の割合は地域別売上から計算)</p>
+    </div>
+  </section>
+
+  <!-- D -->
+  <section class="slide" data-gl="thermal">
+    <div class="room" aria-hidden="true">
+      <div class="ac">エアコン</div>
+      <div class="floor">床</div>
+    </div>
+    <div class="copy">
+      <div class="kicker">D スライダーの値を uniform で渡す</div>
+      <h2>冷たい風は沈み、<br>暖かい風は天井にたまる</h2>
+      <div class="control interactive">
+        <label for="outlet">吹き出す空気の温度 <b class="outlet-v"></b> <span class="mode-label tag"></span></label>
+        <input id="outlet" type="range" min="10" max="45" step="1" value="14">
+        <div class="presets">
+          <button data-preset="14">冷房 14℃</button>
+          <button data-preset="26">送風 26℃</button>
+          <button data-preset="40">暖房 40℃</button>
+        </div>
+      </div>
+      <div class="legend temp"><span class="bar"></span><span class="l0">16℃</span><span class="lm">26℃(部屋)</span><span class="l1">36℃</span></div>
+      <p class="hint">動かしているのは <code>uOutlet</code> の1つの数だけ。曲がり方も、床・天井のたまり方も、ピクセルごとにシェーダーが計算しています。</p>
+      <p class="src">計算で解いた気流ではなく、性質を見せるための模式図です。</p>
+    </div>
+  </section>
+
+  <!-- E -->
+  <section class="slide" data-gl="dissolve">
+    <div class="panel-labels" aria-hidden="true"><span>0 = A の背景</span><span>1 = D の温度の流れ</span></div>
+    <div class="copy">
+      <div class="kicker">E 2枚の絵を、ノイズの順番で入れ替える</div>
+      <h2>ページ送りも、<br>同じシェーダー</h2>
+      <div class="control interactive">
+        <label for="prog">進み具合 <code>uProgress</code> <b class="progress-v"></b></label>
+        <input id="prog" name="progress" type="range" min="0" max="1" step="0.01" value="0.45">
+        <label for="edge">境目の幅 <code>uEdge</code> <b class="edge-v"></b></label>
+        <input id="edge" name="edge" type="range" min="0.01" max="0.4" step="0.01" value="0.12">
+        <div class="presets">
+          <button data-act="play">再生</button>
+          <label class="check"><input type="checkbox" name="use-dissolve"> ページ送りでディゾルブを使う</label>
+        </div>
+      </div>
+      <code class="chip">keep = smoothstep(t - uEdge, t, <b>noise</b>);</code>
+      <p class="hint">動きを減らす設定(prefers-reduced-motion)のときは、ページ送りは即時に切り替わり、背景も止まった1コマで描きます。</p>
+    </div>
+  </section>
+
+  <div id="progress"></div>
+  <div id="page"></div>
+  <div id="nav">
+    <button id="prev" aria-label="前のスライド">‹</button>
+    <button id="next" aria-label="次のスライド">›</button>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+/* 07-scroll の3つの版で共通の見た目 */
+:root {
+  --bg: #0e1a24;
+  --fg: #eef3f6;
+  --muted: #a3b4c2;
+  --accent: #ffb454;
+  --step-h: 90svh;   /* 1段階ぶんのスクロール量。C 版の計算にも使う */
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); line-height: 1.7; }
+a { color: var(--accent); }
+
+/* ---------- 上の切り替えと進み具合 ---------- */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; gap: 4px; padding: 10px 16px;
+  background: rgba(14, 26, 36, .75); backdrop-filter: blur(6px);
+  font-size: 14px;
+}
+.nav a { padding: 4px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; }
+.nav a[aria-current] { background: var(--accent); color: #1a1206; font-weight: 700; }
+.nav .home { margin-right: auto; }
+.nav a { white-space: nowrap; }
+.nav .s { display: none; }
+#bar {
+  position: fixed; top: 0; left: 0; z-index: 11; height: 4px; width: 100%;
+  background: var(--accent); transform-origin: left; transform: scaleX(0);
+}
+
+/* ---------- sticky 型: 図は止まり、文章だけ流れる ---------- */
+.scrolly { position: relative; }
+.graphic {
+  position: sticky; top: 0;
+  height: 100svh;              /* 100vh だとスマホのアドレスバーぶんずれる */
+  background: radial-gradient(ellipse at 65% 40%, #1d3446 0%, var(--bg) 65%);
+}
+.graphic canvas { display: block; width: 100%; height: 100%; }
+.graphic::after {              /* 文章側を少し暗くして読みやすく */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(14,26,36,.85) 0%, rgba(14,26,36,.3) 40%, rgba(14,26,36,0) 60%);
+}
+#loading { position: absolute; right: 24px; bottom: 20px; color: var(--muted); font-size: 14px; }
+
+.steps {
+  position: relative; z-index: 1;
+  margin-top: -100svh;         /* 図の上に重ねる */
+  /* 段落の中心が画面の中心に来たときに、その段階ちょうどになるよう前後をあける */
+  padding: calc((100svh - var(--step-h)) / 2) 0;
+}
+.step {
+  height: var(--step-h);
+  display: flex; align-items: center;
+  padding: 0 7vw;
+}
+.card {
+  max-width: 480px; padding: 28px 32px; border-radius: 16px;
+  background: rgba(14, 26, 36, .55);
+  border: 1px solid rgba(255, 255, 255, .08);
+  opacity: .25; transform: translateY(16px);
+  transition: opacity .5s, transform .5s;
+}
+.step.active .card { opacity: 1; transform: none; }
+.label { font-size: 13px; letter-spacing: .2em; color: var(--accent); margin-bottom: 8px; }
+.card h1 { font-size: clamp(32px, 5vw, 56px); line-height: 1.2; margin-bottom: 16px; }
+.card h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.35; margin-bottom: 12px; }
+.card p { color: var(--muted); font-size: 16px; }
+.card .how {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
+  font-size: 13px; color: var(--muted);
+}
+.card code { color: var(--fg); font-size: .95em; }
+.accent { color: var(--accent); }
+
+/* ---------- 読み終わったあと ---------- */
+.after { padding: 80px 7vw 120px; max-width: 900px; }
+.after h2 { font-size: 26px; margin-bottom: 16px; }
+.after p, .after li { color: var(--muted); }
+.after ul { padding-left: 1.2em; margin-bottom: 24px; }
+.after .source { font-size: 13px; margin-top: 32px; }
+
+/* ---------- スマホ: 2列をやめ、文章を図の下半分に重ねる ---------- */
+@media (max-width: 768px) {
+  .nav .l { display: none; }
+  .nav .s { display: inline; }
+  .graphic::after { background: linear-gradient(0deg, rgba(14,26,36,.8) 0%, rgba(14,26,36,0) 55%); }
+  .step { align-items: flex-end; padding: 0 16px 8svh; }
+  .card { max-width: none; background: rgba(14, 26, 36, .8); padding: 20px; }
+  .card p { font-size: 15px; }
+}
+
+/* ---------- 動きを減らす設定: 文章は出し入れだけにする ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; transform: none; }
+}

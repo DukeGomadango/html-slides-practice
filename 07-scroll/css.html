@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07 scroll C: CSS scroll-driven — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  /* --p を数として登録すると、アニメーションで小数のまま変化する(登録しないと途中の値がない) */
+  @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+  @supports (animation-timeline: view()) {
+    /* .steps の見え方を「--story」という名前のタイムラインにする。
+       兄弟の .graphic からも使えるよう、共通の親で名前を見えるようにする */
+    .scrolly { timeline-scope: --story; }
+    .steps { view-timeline: --story block; }
+
+    /* 図: --p を 0 → 5 に動かす。
+       cover 0% は「.steps の上端が画面の下端に来たとき」。そこから
+       100svh 進むと最初の段落の中心が画面の中心に、さらに 5段落ぶん進むと最後の段落の中心が来る */
+    .graphic {
+      animation: story linear both;
+      animation-timeline: --story;
+      animation-range: cover 100svh cover calc(100svh + var(--step-h) * 5);
+    }
+    @keyframes story { from { --p: 0; } to { --p: 5; } }
+
+    /* 文章: 自分が画面を通り過ぎるあいだに、濃くなって薄くなる */
+    .card {
+      transition: none;
+      animation: card linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+    @keyframes card {
+      0%   { opacity: .25; transform: translateY(40px); }
+      35%, 65% { opacity: 1; transform: none; }
+      100% { opacity: .25; transform: translateY(-40px); }
+    }
+
+    /* ページ全体の進み具合 */
+    #bar { animation: grow linear both; animation-timeline: scroll(root); }
+    @keyframes grow { to { transform: scaleX(1); } }
+
+    /* 動きを減らす設定: 段落ごとに段階を切り替える。
+       範囲を前後に半段落ずつ広げ、6段に区切った値(0,1,…,5)だけを取る */
+    @media (prefers-reduced-motion: reduce) {
+      .graphic {
+        animation-timing-function: steps(6, jump-none);
+        animation-range: cover calc(100svh - var(--step-h) / 2) cover calc(100svh + var(--step-h) * 5.5);
+      }
+      .card { animation: none; opacity: 1; transform: none; }
+    }
+  }
+
+  /* 対応していないブラウザ: 文章は全部見せる */
+  @supports not (animation-timeline: view()) {
+    .card { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <a href="./">A <span class="l">ScrollTrigger</span><span class="s">GSAP</span></a>
+  <a href="io.html">B <span class="l">IntersectionObserver</span><span class="s">IO</span></a>
+  <a href="css.html" aria-current="page">C CSS</a>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <canvas id="stage"></canvas>
+    <div id="loading">モデルを読み込み中…</div>
+  </div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 07 · C</div>
+      <h1>スクロールで<br><span class="accent">島をめぐる</span></h1>
+      <p>図は画面に止まったまま、文章だけが流れていきます。下へスクロールしてください。</p>
+      <p class="how">この版: CSS の scroll-driven animations(<code>animation-timeline</code>)。スクロールを見ているのは CSS です。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">HOUSE &amp; POND</div>
+      <h2>家と池</h2>
+      <p>家の前に飛び石が3つ、その先に池があります。</p>
+      <p class="how">文章のフェードと上の進み具合のバーは、CSS だけで動いています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">WINDMILL</div>
+      <h2>風車</h2>
+      <p>羽根は Blender でつけたキーフレームで回っています。</p>
+      <p class="how">CSS は 3D のカメラを直接は動かせません。そこで CSS 変数 <code>--p</code> をスクロールで 0→5 に動かし、JS が毎フレームその値を読んでカメラに渡しています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">CLOUDS</div>
+      <h2>雲</h2>
+      <p>島の上に雲が3つ。少し上から見下ろします。</p>
+      <p class="how">文章の濃さは段落ごとの <code>view()</code>。「どの段落が今の段階か」という状態は持たず、各段落が自分の位置だけで濃さを決めます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">FLOATING ROCKS</div>
+      <h2>下に浮かぶ岩</h2>
+      <p>島の下には岩が4つ浮かんでいます。下から見上げます。</p>
+      <p class="how">スクロールとの対応は A(scrub)と同じ連続型です。ただし、少し遅れてついてくる「なめらかさ」はありません。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">THE END</div>
+      <h2>全景に戻る</h2>
+      <p>上のタブで、同じ話をほかの方法で作った版と比べてみてください。</p>
+      <p class="how">動きを減らす設定では <code>steps(6, jump-none)</code> で、--p が 0,1,…,5 だけを取るようにしています。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この版(C)の仕組み</h2>
+  <ul>
+    <li>図の固定は CSS の <code>position: sticky</code>(A・B と同じ)。</li>
+    <li>スクロールとの対応づけは CSS の <code>view-timeline</code> と <code>animation-range</code>。段落の高さ(<code>--step-h</code>)から範囲を計算しています。</li>
+    <li>3D だけは JS の橋渡し(<code>getComputedStyle</code> で <code>--p</code> を読む)が必要です。DOM や SVG の見た目だけなら JS はいりません。</li>
+    <li id="support"></li>
+  </ul>
+  <p class="source">3Dモデル: このリポジトリの 03-blender で Blender から書き出した island.glb を読み込んでいます。</p>
+</section>
+
+<script type="module">
+import { createIsland } from './scene.js';
+
+const supported = CSS.supports('animation-timeline: view()');
+document.getElementById('support').textContent = supported
+  ? 'このブラウザは scroll-driven animations に対応しています。'
+  : 'このブラウザは scroll-driven animations に対応していないので、3D は全景のまま止まります。';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const island = createIsland(document.getElementById('stage'), { reduceMotion });
+island.ready
+  .then(() => document.getElementById('loading').remove())
+  .catch((err) => { document.getElementById('loading').textContent = 'モデルを読み込めませんでした'; console.error(err); });
+
+// CSS が動かしている --p を読んで、3D に渡す橋渡し
+const graphic = document.querySelector('.graphic');
+function bridge() {
+  const p = parseFloat(getComputedStyle(graphic).getPropertyValue('--p'));
+  if (!Number.isNaN(p)) island.setProgress(p);
+  requestAnimationFrame(bridge);
+}
+if (supported) bridge();
+</script>
+</body>
+</html>

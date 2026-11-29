@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07 scroll B: IntersectionObserver — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <a href="./">A <span class="l">ScrollTrigger</span><span class="s">GSAP</span></a>
+  <a href="io.html" aria-current="page">B <span class="l">IntersectionObserver</span><span class="s">IO</span></a>
+  <a href="css.html">C CSS</a>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <canvas id="stage"></canvas>
+    <div id="loading">モデルを読み込み中…</div>
+  </div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 07 · B</div>
+      <h1>スクロールで<br><span class="accent">島をめぐる</span></h1>
+      <p>図は画面に止まったまま、文章だけが流れていきます。下へスクロールしてください。</p>
+      <p class="how">この版: IntersectionObserver(scrollama 型)。ライブラリは使っていません。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">HOUSE &amp; POND</div>
+      <h2>家と池</h2>
+      <p>家の前に飛び石が3つ、その先に池があります。</p>
+      <p class="how">段落が画面の中央線を越えた瞬間に「段階1」と決まり、カメラがそこへ自分で動いていきます。途中でスクロールを止めても、カメラは最後まで動きます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">WINDMILL</div>
+      <h2>風車</h2>
+      <p>羽根は Blender でつけたキーフレームで回っています。</p>
+      <p class="how">A と違い、スクロールの速さとカメラの速さは関係ありません。速く払っても、カメラは同じ速さで追いかけます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">CLOUDS</div>
+      <h2>雲</h2>
+      <p>島の上に雲が3つ。少し上から見下ろします。</p>
+      <p class="how"><code>rootMargin: '-50% 0px -50% 0px'</code> で、判定の窓を画面の中央線1本にしています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">FLOATING ROCKS</div>
+      <h2>下に浮かぶ岩</h2>
+      <p>島の下には岩が4つ浮かんでいます。下から見上げます。</p>
+      <p class="how">一気に飛ばしても、カメラは「今いる位置から目標へ」近づくだけなので、途中の段階を飛ばしても壊れません。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">THE END</div>
+      <h2>全景に戻る</h2>
+      <p>上のタブで、同じ話をほかの方法で作った版と比べてみてください。</p>
+      <p class="how">動きを減らす設定では、カメラを動かさず、その段階の位置にすぐ切り替えます。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この版(B)の仕組み</h2>
+  <ul>
+    <li>図の固定は CSS の <code>position: sticky</code>(A と同じ)。</li>
+    <li>JS がするのは「どの段落が中央線にかかっているか」を知ることだけ。発火は段落の出入りのときだけなので、スクロール中はほとんど何も計算しません。</li>
+    <li>段階の間の動きは、描画のたびに目標へ少しずつ近づける補間(<code>p += (目標 - p) × 係数</code>)で作っています。GSAP を使って tween してもかまいません。</li>
+  </ul>
+  <p class="source">3Dモデル: このリポジトリの 03-blender で Blender から書き出した island.glb を読み込んでいます。</p>
+</section>
+
+<script type="module">
+import { createIsland } from './scene.js';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const island = createIsland(document.getElementById('stage'), { reduceMotion });
+island.ready
+  .then(() => document.getElementById('loading').remove())
+  .catch((err) => { document.getElementById('loading').textContent = 'モデルを読み込めませんでした'; console.error(err); });
+
+const steps = [...document.querySelectorAll('.step')];
+
+// 画面の中央線にかかった段落を「今の段階」にする
+const io = new IntersectionObserver((entries) => {
+  entries.forEach((e) => {
+    e.target.classList.toggle('active', e.isIntersecting);
+    if (!e.isIntersecting) return;
+    const i = steps.indexOf(e.target);
+    if (reduceMotion) island.jumpTo(i);
+    else island.goTo(i);
+  });
+}, { rootMargin: '-50% 0px -50% 0px' });
+steps.forEach((s) => io.observe(s));
+
+// ページ全体の進み具合(1フレームに1回だけ計算する)
+const bar = document.getElementById('bar');
+let queued = false;
+addEventListener('scroll', () => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+  });
+}, { passive: true });
+</script>
+</body>
+</html>

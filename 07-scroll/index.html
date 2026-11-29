@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07 scroll A: ScrollTrigger — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "gsap/": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/"
+  }
+}
+</script>
+</head>
+<body>
+<nav class="nav">
+  <a class="home" href="../">← 一覧</a>
+  <a href="./" aria-current="page">A <span class="l">ScrollTrigger</span><span class="s">GSAP</span></a>
+  <a href="io.html">B <span class="l">IntersectionObserver</span><span class="s">IO</span></a>
+  <a href="css.html">C CSS</a>
+</nav>
+<div id="bar"></div>
+
+<main class="scrolly">
+  <div class="graphic">
+    <canvas id="stage"></canvas>
+    <div id="loading">モデルを読み込み中…</div>
+  </div>
+
+  <div class="steps">
+    <section class="step"><div class="card">
+      <div class="label">PRACTICE 07 · A</div>
+      <h1>スクロールで<br><span class="accent">島をめぐる</span></h1>
+      <p>図は画面に止まったまま、文章だけが流れていきます。下へスクロールしてください。</p>
+      <p class="how">この版: GSAP ScrollTrigger の <code>scrub</code>。スクロール量が、そのままカメラの位置になります。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">HOUSE &amp; POND</div>
+      <h2>家と池</h2>
+      <p>家の前に飛び石が3つ、その先に池があります。</p>
+      <p class="how">ゆっくりスクロールして途中で止めると、カメラも途中で止まります。戻せば逆に動きます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">WINDMILL</div>
+      <h2>風車</h2>
+      <p>羽根は Blender でつけたキーフレームで回っています。</p>
+      <p class="how">段階の前後はカメラを止めています。文章を読んでいるあいだに画面が動き続けないようにするためです。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">CLOUDS</div>
+      <h2>雲</h2>
+      <p>島の上に雲が3つ。少し上から見下ろします。</p>
+      <p class="how">文章の濃さは、段落ごとの ScrollTrigger の <code>onToggle</code> で切り替えています。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">FLOATING ROCKS</div>
+      <h2>下に浮かぶ岩</h2>
+      <p>島の下には岩が4つ浮かんでいます。下から見上げます。</p>
+      <p class="how">カメラは段階の間を直線で動きます。島を突き抜けないように、段階のカメラ位置を選んでいます。</p>
+    </div></section>
+
+    <section class="step"><div class="card">
+      <div class="label">THE END</div>
+      <h2>全景に戻る</h2>
+      <p>上のタブで、同じ話をほかの方法で作った版と比べてみてください。</p>
+      <p class="how">動きを減らす設定では <code>scrub</code> をやめ、段落が変わったときにカメラを切り替えます(<code>gsap.matchMedia</code>)。</p>
+    </div></section>
+  </div>
+</main>
+
+<section class="after">
+  <h2>この版(A)の仕組み</h2>
+  <ul>
+    <li>図の固定は CSS の <code>position: sticky</code>。ScrollTrigger の <code>pin</code> は使っていません。</li>
+    <li>最初の段落の中心から最後の段落の中心までを1本の ScrollTrigger にし、進み具合(0〜1)を段階の番号(0〜5)に直してカメラに渡しています。<code>scrub: 0.8</code> で、スクロールに少し遅れてなめらかについてきます。</li>
+    <li>スマホのアドレスバーの伸び縮みで位置を計算し直さないよう、<code>ignoreMobileResize</code> を有効にしています。</li>
+  </ul>
+  <p class="source">3Dモデル: このリポジトリの 03-blender で Blender から書き出した island.glb を読み込んでいます。</p>
+</section>
+
+<script type="module">
+import { gsap } from 'gsap/index.js';
+import { ScrollTrigger } from 'gsap/ScrollTrigger.js';
+import { createIsland } from './scene.js';
+
+gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const island = createIsland(document.getElementById('stage'), { reduceMotion });
+island.ready
+  .then(() => document.getElementById('loading').remove())
+  .catch((err) => { document.getElementById('loading').textContent = 'モデルを読み込めませんでした'; console.error(err); });
+
+const steps = [...document.querySelectorAll('.step')];
+const last = steps.length - 1;
+
+gsap.matchMedia().add({
+  motion: '(prefers-reduced-motion: no-preference)',
+  reduce: '(prefers-reduced-motion: reduce)',
+}, (ctx) => {
+  const { reduce } = ctx.conditions;
+
+  if (!reduce) {
+    // 連続: 最初の段落の中心 → 最後の段落の中心 を、段階 0 → last に対応させる
+    const state = { p: 0 };
+    gsap.to(state, {
+      p: last,
+      ease: 'none',
+      onUpdate: () => island.setProgress(state.p),
+      scrollTrigger: {
+        trigger: steps[0], start: 'center center',
+        endTrigger: steps[last], end: 'center center',
+        scrub: 0.8,
+      },
+    });
+  }
+
+  // 段階: 段落が画面の中央線にかかっているあいだ、その段落を濃くする
+  steps.forEach((step, i) => {
+    ScrollTrigger.create({
+      trigger: step, start: 'top center', end: 'bottom center',
+      onToggle: (self) => {
+        step.classList.toggle('active', self.isActive);
+        if (self.isActive && reduce) island.jumpTo(i); // 動きを減らす設定: その場で切り替え
+      },
+    });
+  });
+});
+
+// ページ全体の進み具合
+const bar = document.getElementById('bar');
+ScrollTrigger.create({
+  start: 0, end: 'max',
+  onUpdate: (self) => { bar.style.transform = `scaleX(${self.progress})`; },
+});
+</script>
+</body>
+</html>

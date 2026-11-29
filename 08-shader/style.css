@@ -1,0 +1,139 @@
+:root {
+  --fg: #e6edf3;
+  --muted: #9aa6b4;
+  --accent: #5cc8ff;
+  --warm: #ffb454;
+  --line: rgba(255, 255, 255, .18);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+body { font-family: "Noto Sans JP", sans-serif; color: var(--fg); }
+code, .chip { font-family: "JetBrains Mono", monospace; }
+
+/* 1920x1080 の固定サイズで作り、画面に合わせて縮小する */
+#deck {
+  position: absolute; top: 50%; left: 50%;
+  width: 1920px; height: 1080px;
+  transform-origin: center;
+  background: #0b1220;
+  overflow: hidden;
+}
+/* WebGL は1枚だけ。全スライドの後ろに敷く */
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.slide {
+  position: absolute; inset: 0;
+  opacity: 0; visibility: hidden;
+  transition: opacity .5s ease, visibility .5s;
+}
+.slide.active { opacity: 1; visibility: visible; }
+
+/* 左の文字の列。図は右側(WebGL)に描く */
+.copy {
+  position: absolute; left: 120px; top: 110px; width: 640px;
+  display: flex; flex-direction: column; gap: 26px;
+  pointer-events: none;
+}
+.copy .interactive, .copy button, .copy input, .copy label { pointer-events: auto; }
+.kicker { font-size: 24px; font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+h1 { font-size: 92px; font-weight: 900; line-height: 1.15; word-break: keep-all; }
+h2 { font-size: 56px; font-weight: 900; line-height: 1.25; word-break: keep-all; }
+h1 em, h2 em { font-style: normal; color: var(--accent); }
+.lead { font-size: 28px; line-height: 1.7; color: #c9d3de; }
+.hint { font-size: 22px; line-height: 1.6; color: var(--muted); }
+.hint code, .lead code, label code { font-size: .9em; color: var(--warm); }
+.src { font-size: 17px; line-height: 1.5; color: #7d8896; }
+.chip {
+  display: inline-block; align-self: flex-start;
+  font-size: 22px; padding: 12px 18px; border-radius: 8px;
+  background: rgba(0, 0, 0, .45); border: 1px solid var(--line); color: #c9d3de;
+}
+.chip b { color: var(--warm); font-weight: 700; }
+
+.toc { list-style: none; padding: 0; display: grid; gap: 8px; font-size: 22px; color: #c9d3de; }
+.toc b { display: inline-block; width: 36px; color: var(--accent); }
+
+/* ボタン */
+button {
+  font: inherit; color: var(--fg); cursor: pointer;
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 8px;
+}
+button:hover { background: rgba(255, 255, 255, .12); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.toggle { display: flex; gap: 10px; }
+.toggle button { font-size: 22px; padding: 10px 22px; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: #04121d; border-color: var(--accent); font-weight: 700; }
+
+/* B: 地域の一覧 */
+.slide[data-gl="globe"] .copy { gap: 22px; }
+.regions { display: grid; gap: 6px; }
+.regions > * {
+  display: grid; grid-template-columns: 1fr 110px 110px; align-items: center;
+  font-size: 22px; padding: 8px 14px; text-align: left;
+}
+.regions .v, .regions .g { text-align: right; font-variant-numeric: tabular-nums; }
+.regions .g { color: var(--muted); }
+.mode-growth .regions .v { color: var(--muted); }
+.mode-growth .regions .g { color: var(--fg); }
+.regions button.on { background: rgba(92, 200, 255, .18); border-color: var(--accent); }
+.regions .other { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+.legend { position: relative; height: 54px; font-size: 18px; color: var(--muted); }
+.legend .bar { position: absolute; left: 0; right: 0; top: 0; height: 16px; border-radius: 4px; }
+.legend span:not(.bar) { position: absolute; top: 24px; }
+.legend .l0 { left: 0; }
+.legend .lm { left: 50%; transform: translateX(-50%); }
+.legend .l1 { right: 0; }
+.legend.share .bar { background: linear-gradient(90deg, rgb(26, 51, 92), rgb(102, 217, 255)); }
+.legend.growth .bar { background: linear-gradient(90deg, rgb(255, 128, 38), rgb(140, 145, 153), rgb(38, 140, 255)); }
+.legend.growth, .mode-growth .legend.share { display: none; }
+.mode-growth .legend.growth { display: block; }
+
+/* B: 地球儀を触る場所(右側)とツールチップ */
+.stage { position: absolute; left: 800px; top: 0; right: 0; bottom: 0; cursor: grab; touch-action: none; }
+.stage:active { cursor: grabbing; }
+.tip {
+  position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none;
+  font-size: 22px; line-height: 1.5; padding: 12px 16px; border-radius: 8px;
+  background: rgba(6, 12, 24, .92); border: 1px solid var(--line);
+}
+.tip b { display: block; font-size: 24px; color: var(--accent); }
+
+/* C: 数字の上の見出し */
+.figure-label {
+  position: absolute; left: 1330px; top: 330px; transform: translateX(-50%);
+  font-size: 30px; font-weight: 700; color: var(--muted); transition: opacity .6s;
+}
+
+/* D: 部屋の枠(WebGL のパネルと同じ位置: 800, 250, 1000×562) */
+.room { position: absolute; left: 800px; top: 250px; width: 1000px; height: 562px; border: 2px solid rgba(255, 255, 255, .5); pointer-events: none; }
+.room .ac {
+  position: absolute; left: -2px; top: 36px; padding: 6px 14px;
+  font-size: 18px; font-weight: 700; background: #e6edf3; color: #0b1220; border-radius: 0 6px 6px 0;
+}
+.room .floor { position: absolute; right: 12px; bottom: 8px; font-size: 18px; color: #0b1220; font-weight: 700; }
+.control { display: grid; gap: 14px; }
+.control label { font-size: 24px; }
+.control label b { color: var(--warm); font-size: 30px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.control input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
+.presets { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.presets button { font-size: 20px; padding: 8px 16px; }
+.presets .check { font-size: 20px; display: flex; gap: 8px; align-items: center; margin-left: 12px; }
+.presets .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.tag { font-size: 18px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); margin-left: 8px; vertical-align: middle; }
+.legend.temp .bar { background: linear-gradient(90deg, rgb(31, 107, 242), rgb(204, 209, 219), rgb(242, 77, 46)); }
+
+/* E: パネルの下のラベル */
+.panel-labels {
+  position: absolute; left: 800px; top: 830px; width: 1000px;
+  display: flex; justify-content: space-between; font-size: 22px; color: var(--muted);
+}
+
+/* ページ番号・進み具合・送りボタン */
+#progress { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--accent); transition: width .4s ease; }
+#page { position: absolute; right: 200px; bottom: 34px; font-size: 24px; color: var(--muted); }
+#nav { position: absolute; right: 50px; bottom: 24px; display: flex; gap: 10px; }
+#nav button { width: 60px; height: 52px; font-size: 32px; line-height: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide, #progress, .figure-label { transition: none; }
+}
