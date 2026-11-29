@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>06 pdf — HTMLスライド練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.13.0/+esm",
+    "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm"
+  }
+}
+</script>
+<style>
+  :root {
+    --surface: #1a1a19;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --muted: #8f8e86;
+    --grid: #33332f;
+    --series-1: #3987e5;
+    --accent: #ffb454;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--text); counter-reset: slide; }
+
+  /* 1920x1080 の固定サイズで作り、画面に合わせて縮小する */
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 100px 140px;
+    display: flex; flex-direction: column;
+    background: var(--surface);
+    opacity: 0; visibility: hidden;
+    transition: opacity .5s ease, visibility .5s;
+    counter-increment: slide;
+  }
+  .slide.active { opacity: 1; visibility: visible; }
+  .slide.center { justify-content: center; }
+  .slide h1 { font-size: 112px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; }
+  .slide h2 { font-size: 64px; font-weight: 700; line-height: 1.25; margin-bottom: 16px; }
+  .slide .lead { font-size: 32px; line-height: 1.6; color: var(--text-2); margin-bottom: 32px; }
+  .slide p, .slide li { font-size: 36px; line-height: 1.7; color: var(--text-2); }
+  .slide ul { padding-left: 1.2em; }
+  .accent { color: var(--accent); }
+  .label { font-size: 26px; letter-spacing: .2em; color: var(--accent); margin-bottom: 16px; }
+  .note { font-size: 22px; color: var(--muted); }
+  code { font-family: Consolas, monospace; color: var(--accent); font-size: .9em; }
+
+  /* 3D:canvas(または印刷用に差し替えた img)を背面に敷く */
+  .slide.three .stage { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; display: block; }
+  .slide.three .overlay { position: relative; z-index: 1; pointer-events: none; max-width: 820px; }
+
+  /* グラフ */
+  .chart { flex: 1; min-height: 0; position: relative; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .axis text { fill: var(--muted); font-size: 24px; font-family: inherit; }
+  .axis path, .axis line { stroke: var(--grid); }
+  .gridline line { stroke: var(--grid); stroke-dasharray: 2 6; }
+  .gridline path { display: none; }
+  .bar { fill: var(--series-1); }
+  .bar.hot { fill: var(--accent); }
+  .value { fill: var(--text-2); font-size: 26px; text-anchor: middle; font-family: inherit; }
+  #tip {
+    position: absolute; pointer-events: none; z-index: 10;
+    background: #2b2b28; border: 1px solid #4a4a45; border-radius: 12px;
+    padding: 14px 20px; font-size: 24px; line-height: 1.5;
+    opacity: 0; transition: opacity .12s; white-space: nowrap;
+  }
+
+  /* 流れの図(GSAP で順に出す) */
+  .flow { flex: 1; display: flex; align-items: center; gap: 24px; }
+  .step {
+    flex: 1 1 0; min-width: 0; height: 360px; padding: 36px 32px;
+    border: 2px solid #4a4a45; border-radius: 24px; background: #232321;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .step .no { font-size: 28px; color: var(--accent); letter-spacing: .1em; }
+  .step .ttl { font-size: 36px; font-weight: 700; color: var(--text); line-height: 1.3; word-break: keep-all; }
+  .step .desc { font-size: 26px; line-height: 1.6; color: var(--text-2); }
+  .arrow { font-size: 56px; color: var(--muted); }
+
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); transition: width .4s ease; }
+  #page { position: absolute; right: 60px; bottom: 40px; font-size: 26px; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
+
+  /* ================= 印刷(PDF)用 =================
+     1ページ = 1枚のスライド(1920x1080)。画面用の縮小と「今の1枚だけ表示」をやめ、
+     全スライドを縦に並べて、2枚目以降の前で改ページする。 */
+  @page { size: 1920px 1080px; margin: 0; }
+  @media print {
+    html, body { height: auto; overflow: visible; background: var(--surface); }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #deck {
+      position: static; transform: none !important;
+      width: 1920px; height: auto; overflow: visible; background: none;
+    }
+    .slide {
+      position: relative; width: 1920px; height: 1080px; overflow: hidden;
+      opacity: 1; visibility: visible; transition: none;
+    }
+    .slide + .slide { break-before: page; }
+    /* 画面にしか意味のないもの(操作の案内・ページ送りの帯・ツールチップ)は消す */
+    #progress, #page, #tip, .screen-only { display: none !important; }
+    .print-only { display: block !important; }
+    /* ページ番号はスライドの並び順から CSS で振る */
+    .slide::after {
+      content: counter(slide);
+      position: absolute; right: 60px; bottom: 40px; font-size: 26px; color: var(--muted);
+    }
+  }
+  .print-only { display: none; }
+</style>
+</head>
+<body>
+<div id="deck">
+  <section class="slide center">
+    <div class="label">HTML SLIDES PRACTICE 06</div>
+    <h1>HTMLスライドを<br><span class="accent">PDF</span> にする</h1>
+    <p>3D・グラフ・アニメーションの入ったスライドを、1枚1ページの PDF に書き出す。</p>
+    <p class="note screen-only">← → キー / スワイプ / クリックでページ送り ・ PDF は <code>npm run pdf</code>(06-pdf の中で)</p>
+    <p class="note print-only">このPDFは Playwright の page.pdf() で書き出した。元のHTMLでは、3Dを回したりグラフに触れたりできる。</p>
+  </section>
+
+  <section class="slide three" data-three="gems">
+    <div class="overlay">
+      <div class="label">3D(WebGL)</div>
+      <h2>3Dは印刷の直前に<br>画像へ差し替える</h2>
+      <p>WebGL は描き終えた絵を捨てるので、そのまま印刷すると白く抜ける。PDFにする前に描き直し、<code>toDataURL()</code> で &lt;img&gt; にする。</p>
+      <p class="note screen-only" style="margin-top:24px">ドラッグで回せます</p>
+    </div>
+  </section>
+
+  <section class="slide" data-enter="bars">
+    <div class="label">グラフ(D3)</div>
+    <h2>アニメーションは<br>「終わった形」で写す</h2>
+    <p class="lead">画面では、スライドを開くと棒が伸びる。PDFでは、伸びきった形を最初から描く。<span class="note">(数字は架空)</span></p>
+    <div class="chart" id="bars"></div>
+  </section>
+
+  <section class="slide" data-enter="flow">
+    <div class="label">書き出しの流れ(GSAP)</div>
+    <h2>page.pdf() の前にすること</h2>
+    <div class="flow">
+      <div class="step"><div class="no">STEP 1</div><div class="ttl">ページを開く</div><div class="desc">スクリプトが小さなサーバーを立て、画面のないChromeで開く</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="no">STEP 2</div><div class="ttl">読み込みを待つ</div><div class="desc">Webフォント、CDNのライブラリ、3Dの準備が終わるまで待つ</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="no">STEP 3</div><div class="ttl">完成形にそろえる</div><div class="desc">アニメを最後まで進め、3Dを画像に差し替える</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="no">STEP 4</div><div class="ttl">page.pdf()</div><div class="desc"><code>@page</code> の大きさで、1枚1ページに印刷する</div></div>
+    </div>
+  </section>
+
+  <section class="slide center">
+    <div class="label">まとめ</div>
+    <h2>印刷用にしていること</h2>
+    <ul>
+      <li><code>@page { size: 1920px 1080px }</code> で、1ページをスライドと同じ大きさにする</li>
+      <li>画面用の縮小をやめて全スライドを並べ、<code>.slide + .slide</code> の前で改ページ</li>
+      <li>背景色を残す:<code>print-color-adjust: exact</code> と <code>printBackground</code></li>
+      <li>アニメは完成形、3Dは画像に差し替えてから印刷する(<code>preparePrint()</code>)</li>
+    </ul>
+  </section>
+
+  <div id="tip"></div>
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { gsap } from 'gsap';
+import * as d3 from 'd3';
+
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let current = 0;
+let scale = 1;
+
+/* ---- 画面に合わせて縮小 ---- */
+function fit() {
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---- スライドに入ったときの演出 ---- */
+const enter = {};   // data-enter の名前 → (animate: boolean) => void
+
+function show(i) {
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, n) => s.classList.toggle('active', n === current));
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  document.getElementById('tip').style.opacity = 0;
+  history.replaceState(null, '', `#${current + 1}`);
+  const name = slides[current].dataset.enter;
+  if (name && enter[name]) enter[name](!reduceMotion);
+}
+
+/* ---- ページ送り(図の上の操作は除外) ---- */
+addEventListener('keydown', (e) => {
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(current + 1);
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) show(current - 1);
+});
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  touchX = e.target.closest('.interactive') ? null : e.touches[0].clientX;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => {
+  if (e.target.closest('.interactive')) return;
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+
+/* ================= 3D ================= */
+const threeScenes = [];   // { slide, renderer, scene, camera } — 印刷前の差し替えに使う
+
+function initGems(slide) {
+  // preserveDrawingBuffer は既定の false のまま。差し替えで白抜けを防ぐ練習のため。
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(1920, 1080, false);   // 画面の大きさに関係なく、いつも 1920x1080 で描く
+  renderer.setClearColor(0x1a1a19);
+  const el = renderer.domElement;
+  el.classList.add('stage', 'interactive');
+  slide.prepend(el);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1920 / 1080, 0.1, 100);
+  camera.position.set(0, 0, 13);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4);
+  key.position.set(4, 6, 8);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffb454, 1.6);
+  rim.position.set(-6, -2, -4);
+  scene.add(rim);
+
+  const group = new THREE.Group();
+  group.position.x = 3.6;
+  const center = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(1.5, 0.48, 200, 32),
+    new THREE.MeshStandardMaterial({ color: 0x3987e5, roughness: 0.3, metalness: 0.2 })
+  );
+  group.add(center);
+  const geo = new THREE.IcosahedronGeometry(0.42, 0);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      color: i % 3 === 0 ? 0xffb454 : 0xc3c2b7, roughness: 0.5, flatShading: true,
+    }));
+    m.position.set(Math.cos(a) * 3.4, Math.sin(a * 2) * 0.9, Math.sin(a) * 3.4);
+    group.add(m);
+  }
+  group.rotation.set(0.35, 0.6, 0);
+  scene.add(group);
+
+  // ドラッグで回す
+  let dragging = false, px = 0, py = 0, vx = 0.004, vy = 0;
+  el.addEventListener('pointerdown', (e) => { dragging = true; px = e.clientX; py = e.clientY; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    vx = (e.clientX - px) * 0.002; vy = (e.clientY - py) * 0.002;
+    px = e.clientX; py = e.clientY;
+  });
+  el.addEventListener('pointerup', () => { dragging = false; });
+
+  renderer.setAnimationLoop(() => {
+    if (!slide.classList.contains('active')) return;   // 見えていないときは描かない
+    group.rotation.y += reduceMotion && !dragging ? 0 : vx;
+    group.rotation.x += vy;
+    if (!dragging) { vx += (0.004 - vx) * 0.02; vy *= 0.95; }
+    renderer.render(scene, camera);
+  });
+
+  threeScenes.push({ slide, renderer, scene, camera });
+}
+slides.filter((s) => s.dataset.three === 'gems').forEach(initGems);
+
+/* ================= グラフ(D3) ================= */
+{
+  const data = [
+    { d: '月', v: 420 }, { d: '火', v: 380 }, { d: '水', v: 510 }, { d: '木', v: 460 },
+    { d: '金', v: 690 }, { d: '土', v: 1240 }, { d: '日', v: 1080 },
+  ];
+  const W = 1640, H = 600, M = { t: 50, r: 20, b: 60, l: 110 };
+  const svg = d3.select('#bars').append('svg').attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img').attr('aria-label', '曜日別の来場者数(架空)。土曜が1240人で最も多い');
+  const x = d3.scaleBand().domain(data.map((d) => d.d)).range([M.l, W - M.r]).padding(0.3);
+  const y = d3.scaleLinear().domain([0, 1400]).range([H - M.b, M.t]);
+  svg.append('g').attr('class', 'axis gridline').attr('transform', `translate(${M.l},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickSize(-(W - M.l - M.r)).tickFormat((d) => `${d.toLocaleString()}人`))
+    .call((g) => g.selectAll('text').attr('dx', -12));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - M.b})`)
+    .call(d3.axisBottom(x).tickSize(0).tickPadding(16)).call((g) => g.select('.domain').remove());
+
+  const max = d3.max(data, (d) => d.v);
+  const bars = svg.append('g').selectAll('rect').data(data).join('rect')
+    .attr('class', (d) => (d.v === max ? 'bar hot' : 'bar'))
+    .attr('x', (d) => x(d.d)).attr('width', x.bandwidth()).attr('rx', 6);
+  const labels = svg.append('g').selectAll('text').data(data).join('text')
+    .attr('class', 'value').attr('x', (d) => x(d.d) + x.bandwidth() / 2).text((d) => `${d.v.toLocaleString()}`);
+
+  // ホバーで数字(当たり判定は列全体)
+  const tip = document.getElementById('tip');
+  svg.append('g').selectAll('rect').data(data).join('rect')
+    .attr('class', 'interactive')
+    .attr('x', (d) => x(d.d) - (x.step() - x.bandwidth()) / 2).attr('width', x.step())
+    .attr('y', M.t).attr('height', H - M.t - M.b).attr('fill', 'transparent')
+    .on('pointermove', (e, d) => {
+      const r = deck.getBoundingClientRect();
+      tip.innerHTML = `${d.d}曜日 <b>${d.v.toLocaleString()}人</b>`;
+      tip.style.left = `${(e.clientX - r.left) / scale + 24}px`;   // 縮小を戻して 1920x1080 の座標に
+      tip.style.top = `${(e.clientY - r.top) / scale - 24}px`;
+      tip.style.opacity = 1;
+    })
+    .on('pointerleave', () => { tip.style.opacity = 0; });
+
+  // 初期状態は「高さ0」。画面ではスライドに入ると伸びる。
+  bars.attr('y', H - M.b).attr('height', 0);
+  labels.attr('y', H - M.b - 14).attr('opacity', 0);
+
+  enter.bars = (animate) => {
+    bars.interrupt(); labels.interrupt();
+    if (!animate) {   // 印刷・動きを減らす設定:完成形を直接描く
+      bars.attr('y', (d) => y(d.v)).attr('height', (d) => y(0) - y(d.v));
+      labels.attr('y', (d) => y(d.v) - 14).attr('opacity', 1);
+      return;
+    }
+    bars.attr('y', H - M.b).attr('height', 0)
+      .transition().duration(900).delay((d, i) => i * 70).ease(d3.easeCubicOut)
+      .attr('y', (d) => y(d.v)).attr('height', (d) => y(0) - y(d.v));
+    labels.attr('y', H - M.b - 14).attr('opacity', 0)
+      .transition().duration(900).delay((d, i) => i * 70).ease(d3.easeCubicOut)
+      .attr('y', (d) => y(d.v) - 14).attr('opacity', 1);
+  };
+}
+
+/* ================= 流れの図(GSAP) ================= */
+{
+  const items = gsap.utils.toArray('[data-enter="flow"] .step, [data-enter="flow"] .arrow');
+  gsap.set(items, { opacity: 0, y: 40 });
+  let tl = null;
+  enter.flow = (animate) => {
+    if (tl) tl.kill();
+    if (!animate) { gsap.set(items, { opacity: 1, y: 0 }); return; }   // 長さ0のタイムラインではなく set で完成形に
+    gsap.set(items, { opacity: 0, y: 40 });
+    tl = gsap.timeline().to(items, { opacity: 1, y: 0, duration: 0.5, stagger: 0.25, ease: 'power2.out' });
+  };
+}
+
+/* ================= 印刷(PDF)の準備 =================
+   Playwright のスクリプトからも、Ctrl+P(beforeprint)からも呼ぶ。 */
+function preparePrint() {
+  if (document.documentElement.classList.contains('printing')) return;
+  document.documentElement.classList.add('printing');
+
+  // 1. アニメーションを、全スライドで「終わった形」にする
+  for (const s of slides) {
+    const name = s.dataset.enter;
+    if (name && enter[name]) enter[name](false);
+  }
+
+  // 2. 3D を描き直し、すぐ画像にして canvas と差し替える。
+  //    render() と toDataURL() を同じ処理の中で続けて呼べば、
+  //    preserveDrawingBuffer が false でも、捨てられる前の絵を読める。
+  for (const t of threeScenes) {
+    const { renderer, scene, camera } = t;
+    t.ratio = renderer.getPixelRatio();
+    renderer.setPixelRatio(2);                // 印刷は高めの解像度で(3840x2160)
+    renderer.setSize(1920, 1080, false);
+    renderer.render(scene, camera);
+    const img = new Image();
+    img.src = renderer.domElement.toDataURL('image/jpeg', 0.9);
+    img.className = 'stage';
+    img.alt = '';
+    renderer.domElement.replaceWith(img);
+    t.img = img;
+  }
+}
+
+function restoreAfterPrint() {
+  if (!document.documentElement.classList.contains('printing')) return;
+  document.documentElement.classList.remove('printing');
+  for (const t of threeScenes) {
+    t.img.replaceWith(t.renderer.domElement);
+    t.renderer.setPixelRatio(t.ratio);
+    t.renderer.setSize(1920, 1080, false);
+  }
+  show(current);
+}
+
+window.preparePrint = preparePrint;
+// page.pdf() も印刷なので beforeprint が来る。?noprep のときだけ、準備なしの見え方を確かめるために外す。
+if (!new URLSearchParams(location.search).has('noprep')) {
+  addEventListener('beforeprint', preparePrint);
+  addEventListener('afterprint', restoreAfterPrint);
+}
+
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+document.documentElement.dataset.ready = '1';   // 書き出しスクリプトが「準備できた」を待つ目印
+</script>
+</body>
+</html>

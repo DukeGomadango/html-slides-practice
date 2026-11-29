@@ -1,0 +1,12 @@
+{
+  "name": "06-pdf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pdf": "node export-pdf.mjs",
+    "pdf:raw": "node export-pdf.mjs --raw"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

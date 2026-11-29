@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05 transitions — HTMLスライド練習</title>
+<!-- ページをまたいで入ってきたとき、最初の描画で表紙(見出し)が出ていないと、つながる相手がいない。
+     本文の最後の #vt-ready まで読み終える(= 最初のスライドを出す)まで、描画を待たせる -->
+<link rel="expect" href="#vt-ready" blocking="render">
+<script>
+  // ページをまたぐ遷移は、画面の大きさが変わったときなどに中止される。中止されても普通に表示されるので、
+  // 未処理のエラーとしてコンソールに出さない
+  addEventListener('pagereveal', (e) => e.viewTransition?.ready.catch(() => {}));
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --surface: #1a1a19;
+    --card: #252523;
+    --line: #3a3a36;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --muted: #8f8e86;
+    --bar: #4a4a45;
+    --accent: #ffb454;
+    /* 遷移の時間とイージング(ここだけ変えれば全体が変わる) */
+    --vt-dur: 650ms;
+    --vt-ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Noto Sans JP", sans-serif; color: var(--text); }
+
+  #deck {
+    position: absolute; top: 50%; left: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  /* 見えていないスライドは display:none にする。
+     view-transition-name は文書の中で1つだけでないといけないが、
+     描かれていない要素(display:none)は数えられないので、全スライドに同じ名前を書いてよい */
+  .slide { position: absolute; inset: 0; padding: 100px 140px; display: none; flex-direction: column; }
+  .slide.active { display: flex; }
+  .slide.center { justify-content: center; }
+
+  h1 { font-size: 120px; font-weight: 900; line-height: 1.15; margin-bottom: 40px; width: fit-content; }
+  .run-title { font-size: 28px; font-weight: 700; color: var(--muted); margin-bottom: 36px; width: fit-content; }
+  h2 { font-size: 64px; font-weight: 700; line-height: 1.25; margin-bottom: 16px; }
+  .lead { font-size: 32px; line-height: 1.6; color: var(--text-2); margin-bottom: 48px; }
+  p { font-size: 40px; line-height: 1.7; color: var(--text-2); }
+  .accent { color: var(--accent); }
+  .label { font-size: 26px; letter-spacing: .2em; color: var(--accent); margin-bottom: 16px; }
+  .note { font-size: 22px; color: var(--muted); }
+
+  /* ---------- 2. 一覧のタイル ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; }
+  .tile { background: var(--card); border: 2px solid var(--line); border-radius: 24px; padding: 36px 40px; }
+  .tile .k { font-size: 28px; color: var(--muted); width: fit-content; }
+  .tile .v { font-size: 72px; font-weight: 700; line-height: 1.2; margin-top: 12px; width: fit-content; white-space: nowrap; }
+  .tile .v small, .big .v small { font-size: .4em; font-weight: 400; color: var(--text-2); margin-left: 8px; }
+  .tile.pick { border-color: var(--accent); }
+
+  /* ---------- 3. 来店数の詳細 ---------- */
+  .detail { display: flex; gap: 80px; flex: 1; min-height: 0; }
+  .big {
+    width: 620px; background: var(--card); border: 2px solid var(--accent); border-radius: 32px;
+    padding: 56px 60px; display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .big .k { font-size: 40px; color: var(--text-2); width: fit-content; }
+  .big .v { font-size: 128px; font-weight: 900; line-height: 1.1; width: fit-content; white-space: nowrap; }
+  .big .sub { font-size: 28px; color: var(--muted); margin-top: 24px; }
+
+  .bars { flex: 1; display: flex; align-items: flex-end; gap: 22px; padding-bottom: 56px; position: relative; }
+  .bars .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+  .bars .bar { width: 100%; background: var(--bar); border-radius: 8px 8px 0 0; }
+  .bars .col.hot .bar { background: var(--accent); }
+  .bars .m { position: absolute; bottom: -48px; font-size: 24px; color: var(--muted); }
+  .bars .num { font-size: 30px; font-weight: 700; color: var(--accent); margin-bottom: 10px; width: fit-content; }
+
+  /* ---------- 4. 12月の内訳 ---------- */
+  .dec { display: flex; gap: 80px; flex: 1; min-height: 0; align-items: stretch; }
+  .dec-block {
+    width: 760px; background: var(--accent); border-radius: 32px 32px 0 0; color: #1a1a19;
+    padding: 56px 60px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .dec-block .num { font-size: 160px; font-weight: 900; line-height: 1; width: fit-content; }
+  .dec-block .num small { font-size: .35em; margin-left: 8px; }
+  .split { display: flex; flex-direction: column; gap: 6px; }
+  .split .row { display: flex; justify-content: space-between; font-size: 36px; font-weight: 700; border-top: 2px solid rgba(26,26,25,.25); padding-top: 14px; }
+  .dec-text { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
+
+  /* ---------- 5. クリックで開くカード ---------- */
+  .menu { position: relative; flex: 1; min-height: 0; }
+  .menu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; }
+  .menu-card {
+    font: inherit; color: inherit; text-align: left; cursor: pointer;
+    background: var(--card); border: 2px solid var(--line); border-radius: 24px; padding: 36px 40px;
+  }
+  .menu-card:hover { border-color: var(--text-2); }
+  .menu-card:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .menu-card .k, .panel .k { font-size: 30px; color: var(--muted); width: fit-content; }
+  .menu-card .v, .panel .v { font-size: 72px; font-weight: 700; line-height: 1.2; width: fit-content; white-space: nowrap; }
+  .menu-card .v small, .panel .v small { font-size: .4em; font-weight: 400; color: var(--text-2); margin-left: 8px; }
+  .menu-card .hint { font-size: 22px; color: var(--muted); margin-top: 20px; }
+  /* 開いた詳細。閉じているときは display:none なので、名前を CSS に書いたままでよい */
+  .panel {
+    position: absolute; inset: 0; display: none; cursor: pointer;
+    background: var(--card); border: 2px solid var(--accent); border-radius: 32px; padding: 56px 64px;
+    grid-template-columns: 1fr 1fr; gap: 80px; align-items: end;
+  }
+  .menu.open .panel { display: grid; }
+  .panel .k { font-size: 40px; color: var(--text-2); }
+  .panel .v { font-size: 160px; font-weight: 900; line-height: 1.05; }
+  .panel .share { font-size: 30px; color: var(--text-2); line-height: 1.7; }
+  .panel .share-bar { height: 28px; background: #33332f; border-radius: 14px; margin: 12px 0 28px; overflow: hidden; }
+  .panel .share-bar i { display: block; height: 100%; background: var(--accent); border-radius: 14px; }
+  .panel .close { font-size: 22px; color: var(--muted); margin-top: 24px; }
+
+  /* ---------- 6. 並び替える棒グラフ ---------- */
+  .controls { display: flex; gap: 16px; margin-bottom: 24px; }
+  .btn {
+    font: inherit; font-size: 26px; color: var(--text); cursor: pointer;
+    background: transparent; border: 2px solid #4a4a45; border-radius: 999px; padding: 8px 28px;
+  }
+  .btn[aria-pressed="true"] { background: #2b2b28; border-color: var(--text-2); }
+  .sort-bars { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 22px; padding-bottom: 56px; }
+  .sort-bars .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+  .sort-bars .bar { width: 100%; background: var(--bar); border-radius: 8px 8px 0 0; }
+  .sort-bars .col.top .bar { background: var(--accent); }
+  .sort-bars .val { font-size: 24px; color: var(--text-2); margin-bottom: 8px; }
+  .sort-bars .m { position: absolute; bottom: -48px; font-size: 24px; color: var(--muted); }
+
+  /* ---------- 7. しくみ ---------- */
+  pre {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 30px; line-height: 1.6;
+    background: #111110; border: 2px solid var(--line); border-radius: 20px; padding: 36px 44px; color: var(--text-2);
+  }
+  pre b { color: var(--accent); font-weight: 400; }
+  pre i { color: var(--muted); font-style: normal; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 48px; }
+  .steps div { font-size: 28px; line-height: 1.6; color: var(--text-2); border-top: 2px solid var(--line); padding-top: 16px; }
+  .steps b { display: block; color: var(--text); font-size: 32px; margin-bottom: 4px; }
+
+  ul.points { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 24px; }
+  ul.points li { font-size: 30px; line-height: 1.6; color: var(--text-2); padding-left: 40px; position: relative; }
+  ul.points li::before { content: ""; position: absolute; left: 0; top: .62em; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
+  ul.points b { color: var(--text); }
+
+  #progress { position: absolute; left: 0; bottom: 0; height: 8px; background: var(--accent); }
+  #page { position: absolute; right: 60px; bottom: 36px; font-size: 26px; color: var(--muted); }
+
+  /* =================================================================
+     View Transitions
+     ================================================================= */
+  /* 前後のスライドにまたがって「同じもの」として動かす要素に名前を付ける */
+  .vt-title   { view-transition-name: deck-title; }
+  .vt-v-card  { view-transition-name: v-card; }
+  .vt-v-label { view-transition-name: v-label; }
+  .vt-v-num   { view-transition-name: v-num; }
+  .vt-price   { view-transition-name: kpi-price; }
+  .vt-repeat  { view-transition-name: kpi-repeat; }
+  .vt-sales   { view-transition-name: kpi-sales; }
+  .vt-bar-dec { view-transition-name: bar-dec; }
+  .vt-dec-num { view-transition-name: dec-num; }
+  #progress   { view-transition-name: progress; }
+  #page       { view-transition-name: page-no; }
+
+  /* 名前の付いた要素はすべて:位置と大きさの補間の時間とイージング */
+  ::view-transition-group(*) {
+    animation-duration: var(--vt-dur);
+    animation-timing-function: var(--vt-ease);
+  }
+  /* 箱(カード・棒)は、縦横比が変わっても枠いっぱいに伸ばす。
+     既定は「幅に合わせて高さは成り行き」なので、細い棒→広い面のときに絵がはみ出す */
+  ::view-transition-old(v-card), ::view-transition-new(v-card),
+  ::view-transition-old(bar-dec), ::view-transition-new(bar-dec),
+  ::view-transition-old(progress), ::view-transition-new(progress) {
+    height: 100%;
+    animation-duration: var(--vt-dur);
+  }
+  /* 棒(オレンジ)→ 内訳の面(オレンジ)は色が同じ。
+     両方を同時に半透明にすると途中で色が抜けるので、古い方は不透明のまま残し、
+     新しい方を後半だけ上に重ねて出す(中身の文字が後から浮かぶ) */
+  ::view-transition-old(bar-dec) { animation: none; }
+  ::view-transition-new(bar-dec) { animation: vt-fade-in calc(var(--vt-dur) * .5) ease calc(var(--vt-dur) * .5) both; }
+  /* 3枚目では数字が棒より先(下)に描かれるので、そのままだと棒の面に隠れる。数字を手前に出す */
+  ::view-transition-group(dec-num) { z-index: 1; }
+  /* 相手がいない(片方だけの)ときは普通に消える/現れる */
+  ::view-transition-old(bar-dec):only-child { animation: vt-fade-out calc(var(--vt-dur) * .5) ease both; }
+  ::view-transition-new(bar-dec):only-child { animation: vt-fade-in var(--vt-dur) ease both; }
+
+  /* 一覧の残り3枚:相手がいないので、縮みながら消える/現れる */
+  ::view-transition-old(kpi-price), ::view-transition-old(kpi-repeat), ::view-transition-old(kpi-sales) {
+    animation: vt-shrink-out calc(var(--vt-dur) * .6) var(--vt-ease) both;
+  }
+  ::view-transition-new(kpi-price), ::view-transition-new(kpi-repeat), ::view-transition-new(kpi-sales) {
+    animation: vt-shrink-in var(--vt-dur) var(--vt-ease) both;
+  }
+  /* ずらして順に出す */
+  ::view-transition-new(kpi-repeat) { animation-delay: 60ms; }
+  ::view-transition-new(kpi-sales)  { animation-delay: 120ms; }
+
+  /* 名前のないもの(画面全体 = root):ページ送りのときだけ、進む向きに少し滑らせる。
+     遷移には種類(types)を付けている。カードを開く・並び替えるときは root を滑らせない */
+  html:active-view-transition-type(forward)::view-transition-old(root),
+  html:active-view-transition-type(back)::view-transition-old(root) {
+    animation: vt-fade-out 300ms ease both, vt-slide-out 400ms var(--vt-ease) both;
+  }
+  html:active-view-transition-type(forward)::view-transition-new(root),
+  html:active-view-transition-type(back)::view-transition-new(root) {
+    animation: vt-fade-in 400ms ease 100ms both, vt-slide-in 500ms var(--vt-ease) both;
+  }
+  html:active-view-transition-type(back)::view-transition-old(root) { animation-name: vt-fade-out, vt-slide-out-back; }
+  html:active-view-transition-type(back)::view-transition-new(root) { animation-name: vt-fade-in, vt-slide-in-back; }
+
+  /* ---- 5. クリックで開くカード ----
+     名前(open-card など)は、クリックされたカードにだけ JS で付ける。開いた詳細の側は CSS で固定 */
+  .panel        { view-transition-name: open-card; }
+  .panel .k     { view-transition-name: open-k; }
+  .panel .v     { view-transition-name: open-v; }
+  /* 箱は枠いっぱいに伸ばす。交差フェードは既定のまま(古い方と新しい方を同じ時間で入れ替えると、
+     足して不透明が保たれる。bar-dec のように時間をずらすときだけ色抜けに気を付ける) */
+  ::view-transition-old(open-card), ::view-transition-new(open-card) { height: 100%; }
+
+  /* ---- 6. 並び替える棒グラフ ----
+     12本に別々の名前(sort-0 〜 sort-11)を付け、view-transition-class でまとめて同じ設定にする。
+     ※ 疑似要素には要素の CSS 変数が届かないので、棒ごとに遅らせたいときは名前ごとのルールが要る */
+  ::view-transition-group(*.sort-bar) { animation-duration: 800ms; }
+
+  @keyframes vt-fade-in  { from { opacity: 0; } }
+  @keyframes vt-fade-out { to   { opacity: 0; } }
+  @keyframes vt-slide-in       { from { transform: translateX(60px); } }
+  @keyframes vt-slide-out      { to   { transform: translateX(-60px); } }
+  @keyframes vt-slide-in-back  { from { transform: translateX(-60px); } }
+  @keyframes vt-slide-out-back { to   { transform: translateX(60px); } }
+  @keyframes vt-shrink-out { to   { opacity: 0; transform: scale(.85); } }
+  @keyframes vt-shrink-in  { from { opacity: 0; transform: scale(.85); } }
+
+  /* ---- ページをまたぐ遷移(ルートの一覧 ⇄ このデッキ) ----
+     両方のページに書くと、リンクで移るときも同じ名前(deck-title)がつながって動く。
+     動きを減らす設定のときは書かない(= 普通にページが移る) */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+
+  /* 動きを減らす設定:JS 側でも startViewTransition を呼ばないが、念のため CSS でも止める */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+
+  <!-- 1. 表紙:大きな題が、次のスライドから左上の小さな見出しになる -->
+  <section class="slide center">
+    <div class="label">PRACTICE 05 — VIEW TRANSITIONS</div>
+    <h1 class="vt-title">同じものが、<br><span class="accent">つながって動く</span></h1>
+    <p>ページを送ると、前後のスライドに共通するものが、位置と大きさを変えながら次へ移ります。</p>
+    <p class="note" style="margin-top:40px">※ 数字はすべて練習用の架空のデータ(04 と同じ架空のカフェ)です。→ キーかクリックで進みます。</p>
+  </section>
+
+  <!-- 2. 一覧:小さなタイルが4枚 -->
+  <section class="slide">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">OVERVIEW</div>
+    <h2>架空のカフェの1年</h2>
+    <div class="lead">4つの数字のうち、<span class="accent">来店数</span>のカードを次のスライドで広げます。</div>
+    <div class="tiles">
+      <div class="tile pick vt-v-card">
+        <div class="k vt-v-label">来店数</div>
+        <div class="v vt-v-num">13,250<small>人</small></div>
+      </div>
+      <div class="tile vt-price"><div class="k">客単価</div><div class="v">820<small>円</small></div></div>
+      <div class="tile vt-repeat"><div class="k">リピート率</div><div class="v">42<small>%</small></div></div>
+      <div class="tile vt-sales"><div class="k">売上</div><div class="v">1,087<small>万円</small></div></div>
+    </div>
+  </section>
+
+  <!-- 3. 来店数の詳細:タイルが大きなカードに広がる。12月の棒に名前を付けておく -->
+  <section class="slide">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">DETAIL</div>
+    <h2>来店数は、12月がいちばん多い</h2>
+    <div class="detail">
+      <div class="big vt-v-card">
+        <div class="k vt-v-label">来店数</div>
+        <div class="v vt-v-num">13,250<small>人</small></div>
+        <div class="sub">1年の合計。月平均は 約1,100人。</div>
+      </div>
+      <div class="bars" id="bars"></div>
+    </div>
+  </section>
+
+  <!-- 4. 12月の内訳:オレンジの棒が、そのまま内訳の面に広がる -->
+  <section class="slide">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">ZOOM IN</div>
+    <h2>12月の 1,460人 の内訳</h2>
+    <div class="dec">
+      <div class="dec-block vt-bar-dec">
+        <div class="num vt-dec-num">1,460<small>人</small></div>
+        <div class="split">
+          <div class="row"><span>平日(22日)</span><span>790人</span></div>
+          <div class="row"><span>休日(9日)</span><span>670人</span></div>
+        </div>
+      </div>
+      <div class="dec-text">
+        <p>休日は日数が少ないのに、<br>1日あたりでは<span class="accent">平日の約2倍</span>。</p>
+        <p class="note">平日 約36人/日、休日 約74人/日(架空のデータ)。<br>← で戻ると、面が棒に縮んで元の位置へ戻ります。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. クリックで開く:押したカードにだけ名前を付けて、詳細へ広げる -->
+  <section class="slide" id="s-open">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">CLICK TO OPEN</div>
+    <h2>メニュー別の売上(1年)</h2>
+    <div class="lead">カードを押すと、そのカードが詳細に広がります。もう一度押すか Esc で閉じます。</div>
+    <div class="menu interactive" id="menu">
+      <div class="menu-grid" id="menu-grid"></div>
+      <div class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="panel-k" tabindex="-1">
+        <div>
+          <div class="k" id="panel-k"></div>
+          <div class="v" id="panel-v"></div>
+        </div>
+        <div>
+          <div class="share" id="panel-share"></div>
+          <div class="share-bar"><i id="panel-bar"></i></div>
+          <div class="share" id="panel-note"></div>
+          <div class="close">押すか Esc で閉じる</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. 並び替え:12本の棒に別々の名前を付けて、DOM の並びを入れ替えるだけ -->
+  <section class="slide" id="s-sort">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">SORT</div>
+    <h2>来店数を、多い順に並べ替える</h2>
+    <div class="lead">並べ替える前と後の位置は、ブラウザが比べて動かします。位置の計算は書いていません。</div>
+    <div class="controls interactive">
+      <button class="btn" data-sort="month" aria-pressed="true">月の順</button>
+      <button class="btn" data-sort="value" aria-pressed="false">多い順</button>
+      <button class="btn" data-sort="asc" aria-pressed="false">少ない順</button>
+    </div>
+    <div class="sort-bars" id="sort-bars" role="img" aria-label="月別の来店数の棒グラフ(架空のデータ)"></div>
+  </section>
+
+  <!-- 7. しくみ -->
+  <section class="slide">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">HOW IT WORKS</div>
+    <h2>書いたのは、名前と1つの関数だけ</h2>
+    <pre><i>/* CSS:前後で「同じもの」に同じ名前を付ける */</i>
+.tile.pick, .big   { <b>view-transition-name</b>: v-card; }
+
+<i>// JS:DOM の書き換えを包む。種類(types)で CSS の演出を分ける</i>
+document.<b>startViewTransition</b>({ update: () =&gt; show(next), types: [<b>'forward'</b>] });</pre>
+    <div class="steps">
+      <div><b>① 前を撮る</b>名前の付いた要素と画面全体を、それぞれ画像として撮る。</div>
+      <div><b>② 切り替える</b>関数の中でスライドを切り替える(DOMを書き換える)。</div>
+      <div><b>③ つなぐ</b>同じ名前どうしの位置と大きさを補間し、画像を重ねて入れ替える。</div>
+    </div>
+  </section>
+
+  <!-- 8. 注意 -->
+  <section class="slide">
+    <div class="run-title vt-title">同じものが、つながって動く</div>
+    <div class="label">NOTES</div>
+    <h2>スライドで使うときの注意</h2>
+    <ul class="points">
+      <li><b>名前は文書に1つだけ。</b>見えないスライドは <code>display:none</code> にする。押したカードに付けた名前は、閉じたら外す。</li>
+      <li><b>動いているのは画像。</b>途中で文字は描き直されず、拡大すると少しぼやける。文字は箱と別の名前にして、箱だけ伸ばす。</li>
+      <li><b>遷移に種類を付ける。</b>付けないと、ページ送り用の演出(画面全体が滑る)が、並び替えやカードを開くときにも効いてしまう。</li>
+      <li><b>SVG の中の要素には名前を付けられない。</b>1本ずつ動かしたい棒は HTML で描く。</li>
+      <li><b>遷移中はクリックが効かない。</b>連打すると前の遷移は飛ばされ、すぐ次へ切り替わる。</li>
+      <li><b>対応していないブラウザ・動きを減らす設定では</b>、関数を呼ばずにそのまま切り替える。</li>
+    </ul>
+    <p class="note" style="margin-top:36px"><a href="../" class="interactive"style="color:var(--accent)">← 練習の一覧へ</a>(ページをまたいでも、見出しがつながって動きます。Chrome・Edge・Safari)</p>
+  </section>
+
+  <div id="progress"></div>
+  <div id="page"></div>
+</div>
+
+<script>
+  // ページをまたいで入ってきたとき、ブラウザは最初の描画を「新しい画像」として撮る。
+  // module のスクリプトは描画の後に動くことがあるので、縮小と最初のスライドの表示だけは、ここで先に済ませる
+  {
+    const deck = document.getElementById('deck');
+    const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+    deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    const slides = deck.querySelectorAll('.slide');
+    const i = Math.min(slides.length, Math.max(1, parseInt(location.hash.slice(1), 10) || 1)) - 1;
+    slides[i].classList.add('active');
+  }
+</script>
+<!-- head の <link rel="expect"> が待つ目印。ここまで読み終えるまで、最初の描画は始まらない -->
+<div id="vt-ready" hidden></div>
+
+<script type="module">
+const deck = document.getElementById('deck');
+const slides = [...deck.querySelectorAll('.slide')];
+let current = -1;
+
+/* ================= 画面に合わせて縮小 ================= */
+function fit() {
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  deck.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ================= 3枚目の棒グラフ(架空のデータ) ================= */
+{
+  const data = [820, 760, 1040, 1180, 1260, 980, 1120, 1390, 1010, 1150, 1080, 1460]; // 合計 13,250
+  const max = 1600;
+  const wrap = document.getElementById('bars');
+  data.forEach((v, i) => {
+    const hot = i === 11;
+    const col = document.createElement('div');
+    col.className = `col${hot ? ' hot' : ''}`;
+    col.innerHTML = `${hot ? '<div class="num vt-dec-num">1,460</div>' : ''}
+      <div class="bar${hot ? ' vt-bar-dec' : ''}" style="height:${(v / max) * 100}%"></div>
+      <div class="m">${i + 1}月</div>`;
+    wrap.append(col);
+  });
+}
+
+/* ================= 遷移の共通処理 ================= */
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// 種類(types)を渡せるのは新しいブラウザだけ。渡せないときは関数だけ渡す(演出は既定の交差フェードになる)
+const supportsTypes = typeof ViewTransition !== 'undefined' && 'types' in ViewTransition.prototype;
+
+function transition(update, types) {
+  // 対応していない・動きを減らす設定のときは、普通に書き換える
+  if (!document.startViewTransition || reduceMotion.matches) {
+    update();
+    return null;
+  }
+  const t = supportsTypes
+    ? document.startViewTransition({ update, types })
+    : document.startViewTransition(update);
+  // 遷移中にもう一度操作すると、前の遷移は飛ばされ ready が AbortError で失敗する。
+  // 書き換え自体は済んでいるので、エラーとしてコンソールに出さない
+  t.ready.catch(() => {});
+  return t;
+}
+
+/* ================= 5. クリックで開くカード(架空のデータ) ================= */
+const menu = document.getElementById('menu');
+{
+  const items = [
+    { k: 'ブレンド', v: 412, share: 38, note: '朝の時間帯に半分以上が出る。持ち帰りが多い。' },
+    { k: 'カフェラテ', v: 287, share: 26, note: '午後に伸びる。季節の限定味で冬に増える。' },
+    { k: 'ケーキ', v: 228, share: 21, note: '休日の午後に集中。飲み物と一緒に頼まれる。' },
+    { k: 'サンド', v: 160, share: 15, note: '平日の昼だけで、ほとんどが出る。' },
+  ]; // 合計 1,087万円(2枚目の「売上」と同じ)
+  const grid = document.getElementById('menu-grid');
+  const panel = document.getElementById('panel');
+  const yen = (v) => `${v.toLocaleString('ja-JP')}<small>万円</small>`;
+  let openCard = null;
+
+  // 押したカードの箱・ラベル・数字にだけ、詳細と同じ名前を付ける/外す
+  const setNames = (card, on) => {
+    card.style.viewTransitionName = on ? 'open-card' : '';
+    card.querySelector('.k').style.viewTransitionName = on ? 'open-k' : '';
+    card.querySelector('.v').style.viewTransitionName = on ? 'open-v' : '';
+  };
+
+  items.forEach((d) => {
+    const card = document.createElement('button');
+    card.className = 'menu-card';
+    card.innerHTML = `<div class="k">${d.k}</div><div class="v">${yen(d.v)}</div><div class="hint">押して開く</div>`;
+    card.addEventListener('click', () => open(card, d));
+    grid.append(card);
+  });
+
+  function open(card, d) {
+    if (openCard) return;
+    openCard = card;
+    setNames(card, true); // 前の画像を撮る前に付ける
+    transition(() => {
+      setNames(card, false); // 書き換えの中で外し、詳細の側(CSS で固定)に名前を渡す
+      document.getElementById('panel-k').textContent = d.k;
+      document.getElementById('panel-v').innerHTML = yen(d.v);
+      document.getElementById('panel-share').textContent = `売上の ${d.share}%`;
+      document.getElementById('panel-bar').style.width = `${d.share}%`;
+      document.getElementById('panel-note').textContent = d.note;
+      menu.classList.add('open');
+      panel.focus({ preventScroll: true }); // 表示されてからでないと focus できない
+    }, ['open']);
+  }
+
+  function close(animate = true) {
+    if (!openCard) return;
+    const card = openCard;
+    openCard = null;
+    const update = () => { menu.classList.remove('open'); setNames(card, true); };
+    const t = animate ? transition(update, ['close']) : (update(), null);
+    // 閉じ終わったら名前を外す(残すと、次に別のカードを開いたとき名前が重なる)
+    const clear = () => setNames(card, false);
+    if (t) t.finished.then(clear, clear); else clear();
+    card.focus({ preventScroll: true });
+  }
+
+  panel.addEventListener('click', () => close());
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  menu.closeNow = () => close(false); // ページを送るときは、開いたままにしない
+}
+
+/* ================= 6. 並び替える棒グラフ(架空のデータ) ================= */
+{
+  const data = [820, 760, 1040, 1180, 1260, 980, 1120, 1390, 1010, 1150, 1080, 1460]
+    .map((v, i) => ({ v, i }));
+  const top3 = new Set([...data].sort((a, b) => b.v - a.v).slice(0, 3).map((d) => d.i));
+  const wrap = document.getElementById('sort-bars');
+  const cols = data.map((d) => {
+    const col = document.createElement('div');
+    col.className = `col${top3.has(d.i) ? ' top' : ''}`;
+    // 1本ずつ別の名前。まとめて CSS を当てるために class も付ける
+    col.style.viewTransitionName = `sort-${d.i}`;
+    col.style.viewTransitionClass = 'sort-bar';
+    col.innerHTML = `<div class="val">${d.v.toLocaleString('ja-JP')}</div>
+      <div class="bar" style="height:${(d.v / 1600) * 100}%"></div><div class="m">${d.i + 1}月</div>`;
+    col.dataset.v = d.v;
+    col.dataset.i = d.i;
+    return col;
+  });
+  wrap.append(...cols);
+
+  const orders = {
+    month: (a, b) => a.dataset.i - b.dataset.i,
+    value: (a, b) => b.dataset.v - a.dataset.v,
+    asc: (a, b) => a.dataset.v - b.dataset.v,
+  };
+  const buttons = [...document.querySelectorAll('[data-sort]')];
+  buttons.forEach((btn) => btn.addEventListener('click', () => {
+    transition(() => {
+      wrap.append(...[...cols].sort(orders[btn.dataset.sort])); // DOM の並びを入れ替えるだけ
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    }, ['sort']);
+  }));
+}
+
+/* ================= ページ送り ================= */
+function render(i) {
+  menu.closeNow();
+  current = i;
+  slides.forEach((s, n) => s.classList.toggle('active', n === current));
+  document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+  document.getElementById('page').textContent = `${current + 1} / ${slides.length}`;
+  history.replaceState(null, '', `#${current + 1}`);
+}
+
+function show(i) {
+  const next = Math.max(0, Math.min(slides.length - 1, i));
+  if (next === current) return;
+  // 最初の表示のときは、普通に切り替える
+  if (current < 0) { render(next); return; }
+  // 戻るときは root の滑る向きを逆にする(CSS の :active-view-transition-type(back))
+  transition(() => render(next), [next < current ? 'back' : 'forward']);
+}
+
+addEventListener('keydown', (e) => {
+  // ボタンにフォーカスがあるときは、Space をそちらに使う(矢印キーはボタンでは使わないので、ページ送りに回す)
+  if (e.key === ' ' && e.target.closest && e.target.closest('button, a')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(current + 1); }
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(current - 1); }
+});
+// カードやボタンの上の操作は、ページ送りにしない
+const onInteractive = (el) => el && el.closest && el.closest('.interactive');
+let touchX = null;
+addEventListener('touchstart', (e) => {
+  touchX = onInteractive(e.target) ? null : e.touches[0].clientX;
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+deck.addEventListener('click', (e) => {
+  if (onInteractive(e.target)) return;
+  show(current + (e.clientX > innerWidth / 2 ? 1 : -1));
+});
+
+const fromHash = () => (parseInt(location.hash.slice(1), 10) || 1) - 1;
+show(fromHash());
+addEventListener('hashchange', () => show(fromHash()));
+</script>
+</body>
+</html>

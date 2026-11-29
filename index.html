@@ -9,7 +9,17 @@
   h1 { font-size: 28px; }
   a { color: #0969da; }
   li { margin: 8px 0; }
+  /* 05 transitions:このリンクの文字が、05 を開くと表紙の題に広がる(ページをまたぐ View Transitions) */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+  .vt-05 { display: inline-block; view-transition-name: deck-title; }
+  ::view-transition-group(deck-title) { animation-duration: 650ms; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
 </style>
+<script>
+  // 遷移が中止されても普通に表示されるので、未処理のエラーとしてコンソールに出さない
+  addEventListener('pagereveal', (e) => e.viewTransition?.ready.catch(() => {}));
+</script>
 </head>
 <body>
   <h1>HTMLスライド練習</h1>
@@ -18,6 +28,8 @@
     <li><a href="02-camera/">02 camera</a> — ページ送りに合わせてカメラが3D空間を移動(GSAP)</li>
     <li><a href="03-blender/">03 blender</a> — Blender で作ったモデル(GLB)を読み込み、ドラッグで回す・アニメーションを再生</li>
     <li><a href="04-chart/">04 chart</a> — 触れるグラフと図解(並び替え・スライダー・ドラッグ、D3.js)</li>
+    <li><a href="05-transitions/" class="vt-05">05 transitions</a> — 同じ要素がつながって動くページ送り(View Transitions API)</li>
+    <li><a href="06-pdf/">06 pdf</a> — 3D・グラフ・アニメーションごと、1枚1ページの PDF に書き出す(Playwright、<a href="06-pdf/deck.pdf">書き出した PDF</a>)</li>
   </ul>
 </body>
 </html>

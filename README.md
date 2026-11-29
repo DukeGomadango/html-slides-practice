@@ -17,6 +17,18 @@ HTML / CSS / JavaScript と Three.js でブラウザ用のスライドを作る�
   - 線グラフ:スライダーで値段を変えると、客数・売上・最大との差が変わる
   - 図解:力学シミュレーションで配置した図。丸をドラッグでき、ホバーでつながりを強調
   - グラフや図の上での操作(`.interactive`)は、ページ送りにならないようにしている
+- `05-transitions/` — View Transitions API で、前後のスライドに共通する要素が位置と大きさを変えながら次へ移るページ送り(数字はすべて架空)
+  - ページ送りを `document.startViewTransition()` で包み、同じものに同じ `view-transition-name` を付ける(一覧のタイル → 大きなカード、12月の棒 → 内訳の面、左上の見出し)
+  - 時間とイージングは `::view-transition-group(*)` と `::view-transition-old/new(名前)` の CSS で調整。戻るときは画面全体の滑る向きを逆にする
+  - 見えないスライドは `display:none`(名前の重複を避けるため)。対応していないブラウザと `prefers-reduced-motion` では普通に切り替わる
+  - クリックで開くカード:押したカードにだけ JS で名前を付け、詳細の側へ渡す。閉じ終わったら名前を外す
+  - 並び替える棒グラフ:12本に別々の名前と `view-transition-class` を付け、DOM の並びを入れ替えるだけで動かす(SVG の中の要素には名前を付けられないので HTML で描く)
+  - 遷移に種類(`types`)を付け、`:active-view-transition-type()` でページ送り・開く・並び替えの演出を分ける
+  - ページをまたぐ遷移:ルートの `index.html` と 05 の両方に `@view-transition { navigation: auto; }` を書き、一覧の「05 transitions」と 05 の見出しをつなぐ(Chrome・Edge・Safari)。最初の描画で見出しが出ているよう `<link rel="expect" blocking="render">` で待たせる
+- `06-pdf/` — HTMLスライドを1枚1ページの PDF に書き出す(Playwright の `page.pdf()`、グラフの数字は架空)。書き出し方は `06-pdf/README.md`
+  - `@media print` と `@page { size: 1920px 1080px }` で、印刷のときだけ全スライドを縦に並べて改ページする
+  - 印刷の前(`beforeprint`)に、アニメーションを終わりの状態で直接描き、3D を描き直してすぐ `toDataURL()` で `<img>` に差し替える
+  - `deck.pdf` が書き出した結果。`deck-raw.pdf` は準備なしの比較用で、3D・グラフ・アニメが抜ける
 - `blender/` — モデルの元データ
   - `build_island.py` … 島の土台(芝・岩・木・小屋・風車)を作って `03-blender/island.glb` に書き出すスクリプト
   - `decorate_island.py` … 土台に細部と動きを足すスクリプト(ドアと窓、池、丸い木、上下する雲と岩)
